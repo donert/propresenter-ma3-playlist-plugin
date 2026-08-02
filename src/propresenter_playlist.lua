@@ -439,12 +439,10 @@ do
 
         local titleBar = ui.window:Append("TitleBar")
         titleBar.Anchors = "0,0"
-        titleBar.Columns = 3
+        titleBar.Columns = 2
         titleBar.Rows = 1
         titleBar[2][2].SizePolicy = "Fixed"
-        titleBar[2][2].Size = "90"
-        titleBar[2][3].SizePolicy = "Fixed"
-        titleBar[2][3].Size = "50"
+        titleBar[2][2].Size = "50"
         titleBar.Texture = "corner2"
 
         ui.title = titleBar:Append("TitleButton")
@@ -452,24 +450,33 @@ do
         ui.title.Anchors = "0,0"
         ui.title.Texture = "corner1"
 
-        ui.settingsButton = titleBar:Append("TitleButton")
-        ui.settingsButton.Text = "Setup"
-        ui.settingsButton.Anchors = "1,0"
-        ui.settingsButton.Texture = "corner0"
-
         local closeButton = titleBar:Append("CloseButton")
-        closeButton.Anchors = "2,0"
+        closeButton.Anchors = "1,0"
         closeButton.Texture = "corner2"
 
         ui.grid = ui.window:Append("UILayoutGrid")
         ui.grid.Anchors = "0,1"
 
-        ui.status = ui.window:Append("UIObject")
-        ui.status.Anchors = "0,2"
+        -- Status row: message on the left, a real (clickable) Button on the
+        -- right. TitleButton is only a title-bar label and ignores Clicked.
+        local statusRow = ui.window:Append("UILayoutGrid")
+        statusRow.Anchors = "0,2"
+        statusRow.Columns = 2
+        statusRow.Rows = 1
+        statusRow[2][2].SizePolicy = "Fixed"
+        statusRow[2][2].Size = "100"
+
+        ui.status = statusRow:Append("UIObject")
+        ui.status.Anchors = "0,0"
         ui.status.Text = "Starting..."
         ui.status.TextalignmentH = "Left"
         ui.status.HasHover = "No"
         ui.status.Padding = "10,2"
+
+        ui.settingsButton = statusRow:Append("Button")
+        ui.settingsButton.Anchors = "1,0"
+        ui.settingsButton.Text = "Setup"
+        ui.settingsButton.Textshadow = "No"
 
         return ui
     end
@@ -567,7 +574,8 @@ do
         if port == nil then
             port = DEFAULTS.port
         end
-        return host, port
+        local configured = GetVar(UserVars(), VAR_HOST) ~= nil
+        return host, port, configured
     end
 
     function App.writeConfig(host, port)
@@ -761,7 +769,8 @@ local function main()
     end
 
     local state = App.new(socketLib)
-    state.host, state.port = App.readConfig()
+    local configured
+    state.host, state.port, configured = App.readConfig()
 
     local ui, uiErr = Ui.create()
     if not ui then
@@ -773,6 +782,12 @@ local function main()
     ui.settingsButton.PluginComponent = my_handle
     ui.settingsButton.Clicked = "OnSettingsClicked"
     signalTable.OnSettingsClicked = function()
+        _G.PPMA3_SETTINGS_REQUESTED = true
+    end
+
+    -- First run in this show: prompt for the target right away instead of
+    -- silently polling the (probably wrong) default address.
+    if not configured then
         _G.PPMA3_SETTINGS_REQUESTED = true
     end
 
@@ -792,9 +807,10 @@ local function main()
         if _G.PPMA3_SETTINGS_REQUESTED then
             _G.PPMA3_SETTINGS_REQUESTED = false
             local newHost, newPort = App.promptSettings(state.host, state.port)
-            if newHost ~= state.host or newPort ~= state.port then
-                state.host, state.port = newHost, newPort
-                App.writeConfig(newHost, newPort)
+            local changed = newHost ~= state.host or newPort ~= state.port
+            state.host, state.port = newHost, newPort
+            App.writeConfig(newHost, newPort) -- persist even if unchanged (first run)
+            if changed then
                 state.playlistUuid = nil
                 state.rowsFingerprint = ""
                 failureCount = 0
