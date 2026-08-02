@@ -530,31 +530,6 @@ do
         return result or nil
     end
 
-    -- Places the window so its lower-right corner sits at the lower-right of
-    -- the display. Positioning properties for overlay children are not
-    -- officially documented; candidates are attempted in order and any
-    -- failure leaves the window where MA3 put it.
-    local function positionBottomRight(ui)
-        local ok, dw, dh = pcall(function()
-            return tonumber(ui.display.W), tonumber(ui.display.H)
-        end)
-        if not ok or not dw or not dh then
-            return
-        end
-        local margin = 5
-        local x = dw - tonumber(ui.window.W) - margin
-        local y = dh - tonumber(ui.window.H) - margin
-        local candidates = { { "X", "Y" }, { "PosX", "PosY" } }
-        for _, props in ipairs(candidates) do
-            if pcall(function()
-                ui.window[props[1]] = x
-                ui.window[props[2]] = y
-            end) then
-                return
-            end
-        end
-    end
-
     local function setRowBackColor(cells, colorHandle)
         if not colorHandle then
             return
@@ -580,6 +555,13 @@ do
         ui.window = overlay:Append("BaseInput")
         ui.window.Name = "PPMA3Window"
         ui.window.W = 580
+        -- Pin to the display's lower-right corner (the overlay layout keeps
+        -- it there as the window height changes) - same mechanism MA3's own
+        -- windows use in their uixml definitions.
+        pcall(function()
+            ui.window.AlignmentH = "Right"
+            ui.window.AlignmentV = "Bottom"
+        end)
         ui.window.H = 300
         ui.window.MinSize = "400,160"
         ui.window.AutoClose = "No"
@@ -733,7 +715,6 @@ do
         local wantedH = TITLE_HEIGHT + STATUS_HEIGHT
             + ROW_HEIGHT * (math.max(#rows, 1) + 1) + 10
         ui.window.H = math.min(wantedH, 900)
-        positionBottomRight(ui)
     end
 
     -- Updates per-poll dynamic state: active marker, slide index, totals,
