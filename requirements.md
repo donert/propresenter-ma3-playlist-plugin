@@ -20,6 +20,15 @@ This shall be either a blank if the presentation is not active or if it is activ
 Column 4 - Total Slide Count
 This shall be the total number of slides with the currrent rows presentation.
 
+Additional requirements (added 2026-08-02 after initial acceptance testing):
+1. Each column other than the active indicator shall have a column title.
+2. The current and total slide numbers shall be centered in their columns.
+3. If a ProPresenter header has a color, that color should be replicated as the
+   background of the header's row in the plugin window (best effort, subject to
+   MA3 UI support).
+4. A new column "Groups" shall show, for the active presentation, the group of
+   the current slide concatenated with the group of the next slide.
+
 The deliverables are:
 - working plugin code which can be deployed on a grandma3. The code should gracefully handle communication errors.
 - a test strategy document, itemizing all of the test cases. If testing can be automated then the test automation approcach will be documented.

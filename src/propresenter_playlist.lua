@@ -366,6 +366,16 @@ do
                     arrUuid = info.arrangement_uuid
                 end
             end
+            local headerColor = nil
+            local hc = item.header_color
+            if kind == "header" and hc and not Json.isNull(hc) then
+                headerColor = {
+                    r = tonumber(hc.red) or 0,
+                    g = tonumber(hc.green) or 0,
+                    b = tonumber(hc.blue) or 0,
+                    a = tonumber(hc.alpha) or 1,
+                }
+            end
             rows[#rows + 1] = {
                 kind = kind,
                 name = (item.id and item.id.name) or "?",
@@ -373,40 +383,75 @@ do
                 presUuid = presUuid,
                 arrUuid = arrUuid,
                 countKey = presUuid and (presUuid .. "|" .. (arrUuid or "")) or nil,
+                headerColor = headerColor,
             }
         end
         return rows
     end
 
-    -- /v1/presentation/{uuid} -> total slide count.
-    -- With an arrangement, groups repeat (Verse, Chorus, Verse...): the total
-    -- is the sum over the arrangement's group sequence, matching how
-    -- slide_index counts. Without one, it is the sum of the unique groups.
-    function Model.slideCount(decoded, arrangementUuid)
+    -- /v1/presentation/{uuid} -> { count, groups }: the arrangement-expanded
+    -- slide total plus the group name of every slide in play order.
+    -- With an arrangement, groups repeat (Verse, Chorus, Verse...) and both
+    -- the count and the sequence follow it, matching how slide_index counts.
+    function Model.presentationDetails(decoded, arrangementUuid)
         local pres = decoded and decoded.presentation
         if not pres or Json.isNull(pres) then
-            return 0
+            return { count = 0, groups = {} }
         end
-        local countByGroup, uniqueTotal = {}, 0
-        for _, group in ipairs((not Json.isNull(pres.groups)) and pres.groups or {}) do
-            local n = (not Json.isNull(group.slides)) and #group.slides or 0
+        local groupList = (not Json.isNull(pres.groups)) and pres.groups or {}
+        local byUuid = {}
+        for _, group in ipairs(groupList) do
             if group.uuid ~= nil and not Json.isNull(group.uuid) then
-                countByGroup[group.uuid] = n
+                byUuid[group.uuid] = group
             end
-            uniqueTotal = uniqueTotal + n
         end
+        local sequence = groupList
         if arrangementUuid and not Json.isNull(pres.arrangements) then
             for _, arr in ipairs(pres.arrangements or {}) do
                 if arr.id and arr.id.uuid == arrangementUuid then
-                    local total = 0
+                    sequence = {}
                     for _, groupUuid in ipairs((not Json.isNull(arr.groups)) and arr.groups or {}) do
-                        total = total + (countByGroup[groupUuid] or 0)
+                        if byUuid[groupUuid] then
+                            sequence[#sequence + 1] = byUuid[groupUuid]
+                        end
                     end
-                    return total
+                    break
                 end
             end
         end
-        return uniqueTotal
+        local details = { count = 0, groups = {} }
+        for _, group in ipairs(sequence) do
+            local n = (not Json.isNull(group.slides)) and #group.slides or 0
+            local name = (group.name ~= nil and not Json.isNull(group.name))
+                and group.name or ""
+            for _ = 1, n do
+                details.count = details.count + 1
+                details.groups[details.count] = name
+            end
+        end
+        return details
+    end
+
+    -- Kept as a thin wrapper (used by tests and callers that only need N)
+    function Model.slideCount(decoded, arrangementUuid)
+        return Model.presentationDetails(decoded, arrangementUuid).count
+    end
+
+    -- "current group > next group" for the Groups column; "(end)" after the
+    -- last slide, empty when the presentation has no named groups.
+    function Model.groupText(details, slideIndex1)
+        if not details or not slideIndex1 then
+            return ""
+        end
+        local current = details.groups[slideIndex1]
+        if current == nil then
+            return ""
+        end
+        local nextGroup = details.groups[slideIndex1 + 1]
+        if current == "" and (nextGroup == "" or nextGroup == nil) then
+            return ""
+        end
+        return current .. " > " .. (nextGroup or "(end)")
     end
 
     -- /v1/presentation/slide_index -> { slideIndex (0-based), presUuid, presName } or nil
@@ -438,10 +483,30 @@ end
 local Ui = {}
 
 do
-    local COL_SIZES = { "40", nil, "110", "110" } -- nil = stretch
+    -- Columns: active marker | presentation | slide | total | groups
+    local COL_SIZES = { "40", nil, "80", "80", "230" } -- nil = stretch
+    local COL_TITLES = { "", "Presentation", "Slide", "Total", "Groups" }
+    local NUM_COLS = 5
     local ROW_HEIGHT = 34
     local TITLE_HEIGHT = 60
     local STATUS_HEIGHT = 28
+
+    -- Best effort: MA3's UI color model is not officially documented for
+    -- plugins, so try a few plausible BackColor encodings; on failure the
+    -- header row simply stays uncolored.
+    local function trySetBackColor(cell, color)
+        local variants = {
+            string.format("%.4f,%.4f,%.4f,%.4f", color.r, color.g, color.b, 0.45),
+            string.format("%d,%d,%d", math.floor(color.r * 255),
+                math.floor(color.g * 255), math.floor(color.b * 255)),
+        }
+        for _, encoded in ipairs(variants) do
+            if pcall(function() cell.BackColor = encoded end) then
+                return true
+            end
+        end
+        return false
+    end
 
     function Ui.create()
         local display = GetFocusDisplay()
@@ -457,7 +522,7 @@ do
 
         ui.window = overlay:Append("BaseInput")
         ui.window.Name = "PPMA3Window"
-        ui.window.W = 700
+        ui.window.W = 950
         ui.window.H = 300
         ui.window.MinSize = "400,160"
         ui.window.AutoClose = "No"
@@ -552,12 +617,13 @@ do
         ui.status.Text = text
     end
 
-    -- Rebuilds the table grid for a new set of rows.
+    -- Rebuilds the table grid for a new set of rows. Grid row 0 is the
+    -- column-title row; data row r sits at grid row r.
     function Ui.buildTable(ui, rows)
         ui.grid:ClearUIChildren()
         ui.rowCells = {}
-        ui.grid.Columns = 4
-        ui.grid.Rows = math.max(#rows, 1)
+        ui.grid.Columns = NUM_COLS
+        ui.grid.Rows = math.max(#rows, 1) + 1
         pcall(function()
             for col, size in pairs(COL_SIZES) do
                 if size then
@@ -567,12 +633,23 @@ do
             end
         end)
 
+        for c = 1, NUM_COLS do
+            local cell = ui.grid:Append("UIObject")
+            cell.Anchors = string.format("%d,0", c - 1)
+            cell.Text = COL_TITLES[c]
+            cell.TextalignmentH = (c == 2) and "Left" or "Centre"
+            cell.HasHover = "No"
+            cell.Padding = "8,2"
+            pcall(function() cell.Font = "Medium20" end)
+        end
+
         for r, row in ipairs(rows) do
             local cells = {}
-            for c = 1, 4 do
+            for c = 1, NUM_COLS do
                 local cell = ui.grid:Append("UIObject")
-                cell.Anchors = string.format("%d,%d", c - 1, r - 1)
-                cell.TextalignmentH = (c == 1) and "Centre" or "Left"
+                cell.Anchors = string.format("%d,%d", c - 1, r)
+                -- name and groups left-aligned, numbers and marker centered
+                cell.TextalignmentH = (c == 2 or c == 5) and "Left" or "Centre"
                 cell.HasHover = "No"
                 cell.Padding = "8,2"
                 cell.Text = ""
@@ -582,27 +659,36 @@ do
             if row.kind == "header" then
                 cells[2].TextalignmentH = "Centre"
                 pcall(function() cells[2].Font = "Medium20" end)
+                if row.headerColor then
+                    for c = 1, NUM_COLS do
+                        trySetBackColor(cells[c], row.headerColor)
+                    end
+                end
             end
             ui.rowCells[r] = cells
         end
 
-        local wantedH = TITLE_HEIGHT + STATUS_HEIGHT + ROW_HEIGHT * math.max(#rows, 1) + 10
+        local wantedH = TITLE_HEIGHT + STATUS_HEIGHT
+            + ROW_HEIGHT * (math.max(#rows, 1) + 1) + 10
         ui.window.H = math.min(wantedH, 900)
     end
 
-    -- Updates per-poll dynamic state: active marker, slide index, totals.
-    -- activeRow may be nil (nothing live from this playlist).
-    function Ui.updateDynamic(ui, rows, activeRow, slideIndex1Based, countByKey)
+    -- Updates per-poll dynamic state: active marker, slide index, totals,
+    -- and the current/next group. activeRow may be nil.
+    function Ui.updateDynamic(ui, rows, activeRow, slideIndex1Based, detailsByKey)
         for r, row in ipairs(rows) do
             local cells = ui.rowCells[r]
             if cells then
                 local isActive = (r == activeRow)
+                local details = row.countKey and detailsByKey[row.countKey]
                 cells[1].Text = isActive and ">" or ""
                 cells[3].Text = (isActive and slideIndex1Based)
                     and tostring(slideIndex1Based) or ""
-                if row.countKey and countByKey[row.countKey] then
-                    cells[4].Text = tostring(countByKey[row.countKey])
+                if details then
+                    cells[4].Text = tostring(details.count)
                 end
+                cells[5].Text = (isActive and details)
+                    and Model.groupText(details, slideIndex1Based) or ""
             end
         end
     end
@@ -686,7 +772,7 @@ do
             rowByItemUuid = {},
             rowByPresUuid = {},
             activeItemUuid = nil,
-            countByKey = {},       -- countKey -> slide count (session cache)
+            detailsByKey = {},     -- countKey -> {count, groups} (session cache)
             countQueue = {},       -- {presUuid, arrUuid, key} awaiting fetch
             online = false,
         }
@@ -731,7 +817,7 @@ do
                 if row.presUuid and not state.rowByPresUuid[row.presUuid] then
                     state.rowByPresUuid[row.presUuid] = r
                 end
-                if row.countKey and not state.countByKey[row.countKey]
+                if row.countKey and not state.detailsByKey[row.countKey]
                    and not queued[row.countKey] then
                     queued[row.countKey] = true
                     state.countQueue[#state.countQueue + 1] = {
@@ -754,7 +840,7 @@ do
         end
         local decoded = App.getJson(state, "/v1/presentation/" .. job.presUuid)
         if decoded then
-            state.countByKey[job.key] = Model.slideCount(decoded, job.arrUuid)
+            state.detailsByKey[job.key] = Model.presentationDetails(decoded, job.arrUuid)
         else
             -- retry later; push to back of queue
             state.countQueue[#state.countQueue + 1] = job
@@ -829,7 +915,7 @@ do
         end
 
         Ui.setTitle(ui, state.playlistName or "ProPresenter Playlist")
-        Ui.updateDynamic(ui, state.rows, activeRow, slideIndex1, state.countByKey)
+        Ui.updateDynamic(ui, state.rows, activeRow, slideIndex1, state.detailsByKey)
 
         local pending = #state.countQueue
         Ui.setStatus(ui, string.format("Connected to %s:%d%s",

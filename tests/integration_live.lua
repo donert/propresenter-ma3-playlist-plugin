@@ -22,16 +22,18 @@ local fakeUi = { title = "", status = "", lines = {} }
 Ui.buildTable = function(ui, rows)
     ui.rows = rows
 end
-Ui.updateDynamic = function(ui, rows, activeRow, slideIndex1, countByKey)
+Ui.updateDynamic = function(ui, rows, activeRow, slideIndex1, detailsByKey)
     ui.lines = {}
     for r, row in ipairs(rows) do
         local marker = (r == activeRow) and ">" or " "
         local current = (r == activeRow and slideIndex1)
             and tostring(slideIndex1) or ""
-        local total = (row.countKey and countByKey[row.countKey])
-            and tostring(countByKey[row.countKey]) or ""
-        ui.lines[r] = string.format("  %s | %-78s | %3s | %3s",
-            marker, row.name, current, total)
+        local details = row.countKey and detailsByKey[row.countKey]
+        local total = details and tostring(details.count) or ""
+        local groups = (r == activeRow and details)
+            and plugin.Model.groupText(details, slideIndex1) or ""
+        ui.lines[r] = string.format("  %s | %-78s | %3s | %3s | %s",
+            marker, row.name, current, total, groups)
     end
 end
 Ui.setTitle = function(ui, t) ui.title = t end

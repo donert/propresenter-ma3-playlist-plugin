@@ -160,6 +160,34 @@ do
     check("model: same presentation, different arrangement = different cache key",
         arrangedRows[1].countKey ~= arrangedRows[2].countKey)
 
+    -- Group sequence and the Groups column text
+    local details = Model.presentationDetails(arranged, "ARR-1")
+    check("model: details count matches arrangement", details.count == 13)
+    check("model: group sequence follows arrangement",
+        details.groups[1] == "Verse" and details.groups[3] == "Chorus"
+        and details.groups[6] == "Verse" and details.groups[8] == "Bridge"
+        and details.groups[13] == "Verse",
+        table.concat(details.groups, ","))
+    check("model: group text current > next (same group)",
+        Model.groupText(details, 1) == "Verse > Verse")
+    check("model: group text across group boundary",
+        Model.groupText(details, 2) == "Verse > Chorus",
+        Model.groupText(details, 2))
+    check("model: group text on last slide",
+        Model.groupText(details, 13) == "Verse > (end)")
+    check("model: group text past end is empty",
+        Model.groupText(details, 14) == "")
+    check("model: group text with unnamed groups is empty",
+        Model.groupText(Model.presentationDetails(fixture("presentation_3slides.json")), 1) == "")
+
+    -- Header colors from the playlist items
+    local colorRows = Model.buildRows(fixture("playlist_items.json"))
+    check("model: header color captured",
+        colorRows[2].headerColor ~= nil and colorRows[2].headerColor.r == 1.0
+        and colorRows[2].headerColor.b == 0.0)
+    check("model: non-header rows have no color",
+        colorRows[1].headerColor == nil and colorRows[3].headerColor == nil)
+
     local slideInfo = Model.parseSlideIndex(fixture("presentation_slide_index.json"))
     check("model: slide index parsed", slideInfo ~= nil)
     check("model: slide index is 0-based in API", slideInfo.slideIndex == 0)
