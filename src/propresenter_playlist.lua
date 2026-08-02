@@ -483,8 +483,18 @@ do
     end
 
     function Ui.isAlive(ui)
-        local ok, valid = pcall(function() return IsValid(ui.window) end)
-        return ok and valid
+        if not ui or not ui.window then
+            return false
+        end
+        -- The object-free API function is IsObjectValid (IsValid does not
+        -- exist as a global on 2.3.2).
+        local ok, valid = pcall(IsObjectValid, ui.window)
+        if ok and type(valid) == "boolean" then
+            return valid
+        end
+        -- Fallback if the API name ever changes: a deleted element errors
+        -- on property access, a live one doesn't.
+        return (pcall(function() return ui.window.Name end))
     end
 
     function Ui.destroy(ui)
