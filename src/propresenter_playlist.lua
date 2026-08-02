@@ -438,8 +438,9 @@ do
     end
 
     -- "current group > next group" for the Groups column; "(end)" after the
-    -- last slide, empty when the presentation has no named groups.
-    function Model.groupText(details, slideIndex1)
+    -- last slide, empty when the presentation has no named groups. The
+    -- separator is injectable so the UI can line-break at the ">".
+    function Model.groupText(details, slideIndex1, separator)
         if not details or not slideIndex1 then
             return ""
         end
@@ -451,7 +452,7 @@ do
         if current == "" and (nextGroup == "" or nextGroup == nil) then
             return ""
         end
-        return current .. " > " .. (nextGroup or "(end)")
+        return current .. (separator or " > ") .. (nextGroup or "(end)")
     end
 
     -- /v1/presentation/slide_index -> { slideIndex (0-based), presUuid, presName } or nil
@@ -484,10 +485,10 @@ local Ui = {}
 
 do
     -- Columns: active marker | presentation | slide | total | groups
-    local COL_SIZES = { "40", nil, "80", "80", "230" } -- nil = stretch
+    local COL_SIZES = { "40", nil, "80", "80", "115" } -- nil = stretch
     local COL_TITLES = { "", "Presentation", "Slide", "Total", "Groups" }
     local NUM_COLS = 5
-    local ROW_HEIGHT = 34
+    local ROW_HEIGHT = 44 -- tall enough for the two-line Groups cell
     local TITLE_HEIGHT = 60
     local STATUS_HEIGHT = 28
 
@@ -529,6 +530,31 @@ do
         return result or nil
     end
 
+    -- Places the window so its lower-right corner sits at the lower-right of
+    -- the display. Positioning properties for overlay children are not
+    -- officially documented; candidates are attempted in order and any
+    -- failure leaves the window where MA3 put it.
+    local function positionBottomRight(ui)
+        local ok, dw, dh = pcall(function()
+            return tonumber(ui.display.W), tonumber(ui.display.H)
+        end)
+        if not ok or not dw or not dh then
+            return
+        end
+        local margin = 5
+        local x = dw - tonumber(ui.window.W) - margin
+        local y = dh - tonumber(ui.window.H) - margin
+        local candidates = { { "X", "Y" }, { "PosX", "PosY" } }
+        for _, props in ipairs(candidates) do
+            if pcall(function()
+                ui.window[props[1]] = x
+                ui.window[props[2]] = y
+            end) then
+                return
+            end
+        end
+    end
+
     local function setRowBackColor(cells, colorHandle)
         if not colorHandle then
             return
@@ -550,9 +576,10 @@ do
 
         local ui = { rowCells = {}, overlay = overlay }
 
+        ui.display = display
         ui.window = overlay:Append("BaseInput")
         ui.window.Name = "PPMA3Window"
-        ui.window.W = 950
+        ui.window.W = 580
         ui.window.H = 300
         ui.window.MinSize = "400,160"
         ui.window.AutoClose = "No"
@@ -706,6 +733,7 @@ do
         local wantedH = TITLE_HEIGHT + STATUS_HEIGHT
             + ROW_HEIGHT * (math.max(#rows, 1) + 1) + 10
         ui.window.H = math.min(wantedH, 900)
+        positionBottomRight(ui)
     end
 
     -- Updates per-poll dynamic state: active marker, slide index, totals,
@@ -723,7 +751,7 @@ do
                     cells[4].Text = tostring(details.count)
                 end
                 cells[5].Text = (isActive and details)
-                    and Model.groupText(details, slideIndex1Based) or ""
+                    and Model.groupText(details, slideIndex1Based, " >\n") or ""
             end
         end
 

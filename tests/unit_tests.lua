@@ -175,6 +175,8 @@ do
         Model.groupText(details, 2))
     check("model: group text on last slide",
         Model.groupText(details, 13) == "Verse > (end)")
+    check("model: group text custom separator",
+        Model.groupText(details, 2, " >\n") == "Verse >\nChorus")
     check("model: group text past end is empty",
         Model.groupText(details, 14) == "")
     check("model: group text with unnamed groups is empty",
