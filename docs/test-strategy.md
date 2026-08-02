@@ -72,9 +72,10 @@ canonical test playlist, correct IP/port configured via Setup.
 |----|------|-------|----------|
 | M1 | Install & launch | Import plugin, click pool item | Window appears; status "Connected to ip:port"; no console errors |
 | M2 | Table contents | Trigger an item in the test playlist in ProPresenter, compare window to playlist | All 7 items listed in order; headers centered; names correct incl. full/truncated long name |
-| M3 | Active indicator | Trigger "MA3 Plugin Test - 3 slides" | `>` in column 1 of that row within ~1 s; title bar shows presentation name |
+| M3 | Active indicator | Trigger "MA3 Plugin Test - 3 slides" | `>` in column 1 of that row within ~1 s; title bar shows the playlist name |
 | M4 | Slide index | Advance slides 1→2→3 in ProPresenter | Column 3 shows 1, 2, 3 (1-based) on the active row only |
 | M5 | Slide totals | Wait ~3 s after playlist load | Column 4 shows 3 and 1 on presentation rows; blank for headers and the placeholder |
+| M5b | Arrangement totals | Switch to a playlist whose song uses an arrangement with repeated groups; note its real slide count in ProPresenter | Column 4 shows the arrangement-expanded total; advancing to the last slide shows N of N |
 | M6 | Active item change | Trigger the 1-slide presentation | `>` moves; column 3 clears on the old row, shows 1 on the new |
 | M7 | Playlist switch | Trigger an item from a different playlist | Table rebuilds to the new playlist within ~1 s |
 | M8 | Library trigger | Present a library presentation not in any playlist | Playlist stays displayed; no false slide index on any row; title shows live presentation |

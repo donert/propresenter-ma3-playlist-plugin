@@ -6,7 +6,7 @@ GrandMA3 shall use the ProPresenter streaming API to pull the details of the act
 
 The default IP address for the Proprenter is 192.168.0.210, and a port of 1025. It would be good if the window could offer an option to change the IP and Port information which can be stored as part of the show data. 
 
-The window should have a title which is the name of the active presentation. The main body of the window shall be a table filled with plain text. The table shall have four columns.
+The window should have a title which is the name of the active playlist. The main body of the window shall be a table filled with plain text. The table shall have four columns.
 
 Column 1 - Active Indicator.
 This column shall be blank except for the row which is the active presentation in which case it will have the value of ">". If it is possible the row could be highligthed instead. 

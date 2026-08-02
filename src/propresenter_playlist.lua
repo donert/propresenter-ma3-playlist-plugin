@@ -343,7 +343,10 @@ do
     end
 
     -- /v1/playlist/{uuid} -> array of rows:
-    --   { kind = "presentation"|"header"|"other", name, itemUuid, presUuid|nil }
+    --   { kind = "presentation"|"header"|"other", name, itemUuid,
+    --     presUuid|nil, arrUuid|nil, countKey|nil }
+    -- countKey identifies the slide-count cache entry: two playlist items may
+    -- use the same presentation with different arrangements.
     function Model.buildRows(decoded)
         local rows = {}
         for _, item in ipairs((decoded and decoded.items) or {}) do
@@ -351,32 +354,59 @@ do
             if kind ~= "presentation" and kind ~= "header" then
                 kind = "other" -- placeholders, media, etc: shown, no slide data
             end
-            local presUuid = nil
-            if item.presentation_info and
-               not Json.isNull(item.presentation_info) and
-               not Json.isNull(item.presentation_info.presentation_uuid) then
-                presUuid = item.presentation_info.presentation_uuid
+            local presUuid, arrUuid = nil, nil
+            local info = item.presentation_info
+            if info and not Json.isNull(info) then
+                if not Json.isNull(info.presentation_uuid) then
+                    presUuid = info.presentation_uuid
+                end
+                if info.arrangement_uuid ~= nil and
+                   not Json.isNull(info.arrangement_uuid) and
+                   info.arrangement_uuid ~= "" then
+                    arrUuid = info.arrangement_uuid
+                end
             end
             rows[#rows + 1] = {
                 kind = kind,
                 name = (item.id and item.id.name) or "?",
                 itemUuid = item.id and item.id.uuid,
                 presUuid = presUuid,
+                arrUuid = arrUuid,
+                countKey = presUuid and (presUuid .. "|" .. (arrUuid or "")) or nil,
             }
         end
         return rows
     end
 
-    -- /v1/presentation/{uuid} -> total slide count
-    function Model.slideCount(decoded)
-        local total = 0
+    -- /v1/presentation/{uuid} -> total slide count.
+    -- With an arrangement, groups repeat (Verse, Chorus, Verse...): the total
+    -- is the sum over the arrangement's group sequence, matching how
+    -- slide_index counts. Without one, it is the sum of the unique groups.
+    function Model.slideCount(decoded, arrangementUuid)
         local pres = decoded and decoded.presentation
-        for _, group in ipairs((pres and pres.groups) or {}) do
-            if not Json.isNull(group.slides) then
-                total = total + #group.slides
+        if not pres or Json.isNull(pres) then
+            return 0
+        end
+        local countByGroup, uniqueTotal = {}, 0
+        for _, group in ipairs((not Json.isNull(pres.groups)) and pres.groups or {}) do
+            local n = (not Json.isNull(group.slides)) and #group.slides or 0
+            if group.uuid ~= nil and not Json.isNull(group.uuid) then
+                countByGroup[group.uuid] = n
+            end
+            uniqueTotal = uniqueTotal + n
+        end
+        if arrangementUuid and not Json.isNull(pres.arrangements) then
+            for _, arr in ipairs(pres.arrangements or {}) do
+                if arr.id and arr.id.uuid == arrangementUuid then
+                    local total = 0
+                    for _, groupUuid in ipairs((not Json.isNull(arr.groups)) and arr.groups or {}) do
+                        total = total + (countByGroup[groupUuid] or 0)
+                    end
+                    return total
+                end
             end
         end
-        return total
+        return uniqueTotal
     end
 
     -- /v1/presentation/slide_index -> { slideIndex (0-based), presUuid, presName } or nil
@@ -423,7 +453,7 @@ do
             return nil, "no screen overlay"
         end
 
-        local ui = { rowCells = {} }
+        local ui = { rowCells = {}, overlay = overlay }
 
         ui.window = overlay:Append("BaseInput")
         ui.window.Name = "PPMA3Window"
@@ -500,8 +530,17 @@ do
     end
 
     function Ui.destroy(ui)
-        if ui and Ui.isAlive(ui) then
-            pcall(function() ui.window:Delete() end)
+        if not ui or not Ui.isAlive(ui) then
+            return
+        end
+        pcall(function() ui.window:Delete() end)
+        if Ui.isAlive(ui) and ui.overlay then
+            -- Delete() is not available on all UI elements; clearing the
+            -- overlay the window was appended to reliably removes it.
+            pcall(function() ui.overlay:ClearUIChildren() end)
+        end
+        if Ui.isAlive(ui) then
+            ErrPrintf("PPMA3: could not remove previous window")
         end
     end
 
@@ -553,7 +592,7 @@ do
 
     -- Updates per-poll dynamic state: active marker, slide index, totals.
     -- activeRow may be nil (nothing live from this playlist).
-    function Ui.updateDynamic(ui, rows, activeRow, slideIndex1Based, countByPres)
+    function Ui.updateDynamic(ui, rows, activeRow, slideIndex1Based, countByKey)
         for r, row in ipairs(rows) do
             local cells = ui.rowCells[r]
             if cells then
@@ -561,8 +600,8 @@ do
                 cells[1].Text = isActive and ">" or ""
                 cells[3].Text = (isActive and slideIndex1Based)
                     and tostring(slideIndex1Based) or ""
-                if row.presUuid and countByPres[row.presUuid] then
-                    cells[4].Text = tostring(countByPres[row.presUuid])
+                if row.countKey and countByKey[row.countKey] then
+                    cells[4].Text = tostring(countByKey[row.countKey])
                 end
             end
         end
@@ -647,8 +686,8 @@ do
             rowByItemUuid = {},
             rowByPresUuid = {},
             activeItemUuid = nil,
-            countByPres = {},      -- presUuid -> slide count (session cache)
-            countQueue = {},       -- presUuids awaiting a count fetch
+            countByKey = {},       -- countKey -> slide count (session cache)
+            countQueue = {},       -- {presUuid, arrUuid, key} awaiting fetch
             online = false,
         }
     end
@@ -684,17 +723,22 @@ do
             state.rowByItemUuid = {}
             state.rowByPresUuid = {}
             state.countQueue = {}
+            local queued = {}
             for r, row in ipairs(rows) do
                 if row.itemUuid then
                     state.rowByItemUuid[row.itemUuid] = r
                 end
-                if row.presUuid then
-                    if not state.rowByPresUuid[row.presUuid] then
-                        state.rowByPresUuid[row.presUuid] = r
-                    end
-                    if not state.countByPres[row.presUuid] then
-                        state.countQueue[#state.countQueue + 1] = row.presUuid
-                    end
+                if row.presUuid and not state.rowByPresUuid[row.presUuid] then
+                    state.rowByPresUuid[row.presUuid] = r
+                end
+                if row.countKey and not state.countByKey[row.countKey]
+                   and not queued[row.countKey] then
+                    queued[row.countKey] = true
+                    state.countQueue[#state.countQueue + 1] = {
+                        presUuid = row.presUuid,
+                        arrUuid = row.arrUuid,
+                        key = row.countKey,
+                    }
                 end
             end
             Ui.buildTable(ui, rows)
@@ -704,16 +748,16 @@ do
 
     -- Fetches one queued slide count per tick to spread request load.
     function App.pumpCountQueue(state)
-        local presUuid = table.remove(state.countQueue, 1)
-        if not presUuid then
+        local job = table.remove(state.countQueue, 1)
+        if not job then
             return
         end
-        local decoded = App.getJson(state, "/v1/presentation/" .. presUuid)
+        local decoded = App.getJson(state, "/v1/presentation/" .. job.presUuid)
         if decoded then
-            state.countByPres[presUuid] = Model.slideCount(decoded)
+            state.countByKey[job.key] = Model.slideCount(decoded, job.arrUuid)
         else
             -- retry later; push to back of queue
-            state.countQueue[#state.countQueue + 1] = presUuid
+            state.countQueue[#state.countQueue + 1] = job
         end
     end
 
@@ -784,9 +828,8 @@ do
             slideIndex1 = slideInfo.slideIndex + 1
         end
 
-        Ui.setTitle(ui, (activeRowData and activeRowData.name)
-            or state.playlistName or "ProPresenter Playlist")
-        Ui.updateDynamic(ui, state.rows, activeRow, slideIndex1, state.countByPres)
+        Ui.setTitle(ui, state.playlistName or "ProPresenter Playlist")
+        Ui.updateDynamic(ui, state.rows, activeRow, slideIndex1, state.countByKey)
 
         local pending = #state.countQueue
         Ui.setStatus(ui, string.format("Connected to %s:%d%s",

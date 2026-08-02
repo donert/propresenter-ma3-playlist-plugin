@@ -38,7 +38,7 @@ run_scenario() {
         fi
     }
     assert_contains "INTEGRATION PASS"
-    assert_contains "TITLE:  MA3 Plugin Test - 3 slides"
+    assert_contains "TITLE:  MA3 Plugin Test Playlist"
     assert_contains "> | MA3 Plugin Test - 3 slides"
     assert_contains "|   1 |   3"        # active row: slide 1 of 3
     assert_contains "Header 1"

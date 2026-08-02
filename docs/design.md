@@ -56,6 +56,13 @@ Findings that shaped the logic:
   by UUID, never by name.
 - A playlist item's own UUID differs from the presentation it targets
   (`presentation_info.presentation_uuid`); slide counts must use the latter.
+- **Arrangements change the slide count.** A playlist item may reference an
+  arrangement (`presentation_info.arrangement_uuid`); the effective slide
+  total is then the sum over the arrangement's group *sequence* (groups
+  repeat: Verse, Chorus, Verse...), which is also how `slide_index` counts.
+  Verified live: a song with 25 unique-group slides played as 43 slides under
+  its arrangement. Counts are therefore cached per
+  presentation+arrangement pair, not per presentation.
 - **macOS loopback trap:** Apple's FinderSync listens on `127.0.0.1:1025`. A
   specific bind beats ProPresenter's wildcard `*:1025` bind, so loopback
   connections silently reach the wrong process. Always use the machine's LAN
@@ -134,8 +141,9 @@ BaseInput (700px wide, height tracks row count, min 400x160)
 - Column 1: `>` on the active row (blank otherwise).
 - Column 2: item name; headers centered.
 - Column 3: current slide (1-based), active presentation row only.
-- Column 4: slide total, presentation rows only, appearing as counts load.
-- Title bar text: active presentation name (falls back to playlist name).
+- Column 4: slide total (arrangement-aware), appearing as counts load.
+- Title bar text: playlist name (the live presentation is identified by the
+  highlighted row; with no playlist known, the live presentation name).
 
 Structural changes (different playlist/items) rebuild the grid; per-poll
 changes only assign `Text` on existing cells.

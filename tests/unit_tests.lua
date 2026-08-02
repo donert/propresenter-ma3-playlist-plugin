@@ -117,6 +117,49 @@ do
     check("model: slide count 3", Model.slideCount(fixture("presentation_3slides.json")) == 3)
     check("model: slide count 1", Model.slideCount(fixture("presentation_1slide.json")) == 1)
 
+    -- Arrangements repeat groups; the total must follow the arrangement
+    -- sequence (observed live: unique groups 25, arrangement total 43).
+    local arranged = Json.decode([[{
+        "presentation": {
+            "groups": [
+                {"uuid": "G-A", "name": "Verse",  "slides": [1, 2]},
+                {"uuid": "G-B", "name": "Chorus", "slides": [1, 2, 3]},
+                {"uuid": "G-C", "name": "Bridge", "slides": [1, 2, 3, 4]}
+            ],
+            "arrangements": [
+                {"id": {"uuid": "ARR-1", "name": "sunday"},
+                 "groups": ["G-A", "G-B", "G-A", "G-C", "G-A"]}
+            ],
+            "current_arrangement": ""
+        }
+    }]])
+    check("model: count without arrangement = unique groups",
+        Model.slideCount(arranged) == 9)
+    check("model: count with arrangement follows sequence",
+        Model.slideCount(arranged, "ARR-1") == 13,
+        tostring(Model.slideCount(arranged, "ARR-1")))
+    check("model: unknown arrangement falls back to unique",
+        Model.slideCount(arranged, "ARR-MISSING") == 9)
+
+    local arrangedRows = Model.buildRows(Json.decode([[{
+        "items": [
+            {"id": {"uuid": "ITEM-1", "name": "Song"},
+             "type": "presentation",
+             "presentation_info": {"presentation_uuid": "PRES-1",
+                                   "arrangement_uuid": "ARR-1",
+                                   "arrangement_name": "sunday"}},
+            {"id": {"uuid": "ITEM-2", "name": "NoArr"},
+             "type": "presentation",
+             "presentation_info": {"presentation_uuid": "PRES-1",
+                                   "arrangement_uuid": "",
+                                   "arrangement_name": ""}}
+        ]
+    }]]))
+    check("model: row captures arrangement uuid",
+        arrangedRows[1].arrUuid == "ARR-1" and arrangedRows[2].arrUuid == nil)
+    check("model: same presentation, different arrangement = different cache key",
+        arrangedRows[1].countKey ~= arrangedRows[2].countKey)
+
     local slideInfo = Model.parseSlideIndex(fixture("presentation_slide_index.json"))
     check("model: slide index parsed", slideInfo ~= nil)
     check("model: slide index is 0-based in API", slideInfo.slideIndex == 0)

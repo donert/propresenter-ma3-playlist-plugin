@@ -5,7 +5,7 @@ playlist in a window on the console, live-updated as the ProPresenter operator
 works:
 
 ```
-┌─ MA3 Plugin Test - 3 slides ──────────────────── Setup ─ X ─┐
+┌─ Sunday Morning Service ──────────────────────────────── X ─┐
 │    │ Worship Set Opener                    │      │      │
 │    │ ── Sermon ──                          │      │      │
 │  > │ Main Message                          │  2   │  14  │
@@ -18,8 +18,9 @@ works:
 - **Column 1** — `>` marks the playlist item currently live
 - **Column 2** — presentation name (headers shown as centered dividers)
 - **Column 3** — current slide number (1-based), on the live row only
-- **Column 4** — total slide count per presentation
-- **Title bar** — name of the live presentation
+- **Column 4** — total slide count per presentation (arrangement-aware:
+  repeated Verse/Chorus groups are counted as they will actually play)
+- **Title bar** — name of the playlist
 - **Status line** — connection state; goes `OFFLINE … retrying` with the
   reason if ProPresenter becomes unreachable, and recovers automatically
 

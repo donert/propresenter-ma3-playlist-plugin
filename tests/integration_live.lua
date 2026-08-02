@@ -22,14 +22,14 @@ local fakeUi = { title = "", status = "", lines = {} }
 Ui.buildTable = function(ui, rows)
     ui.rows = rows
 end
-Ui.updateDynamic = function(ui, rows, activeRow, slideIndex1, countByPres)
+Ui.updateDynamic = function(ui, rows, activeRow, slideIndex1, countByKey)
     ui.lines = {}
     for r, row in ipairs(rows) do
         local marker = (r == activeRow) and ">" or " "
         local current = (r == activeRow and slideIndex1)
             and tostring(slideIndex1) or ""
-        local total = (row.presUuid and countByPres[row.presUuid])
-            and tostring(countByPres[row.presUuid]) or ""
+        local total = (row.countKey and countByKey[row.countKey])
+            and tostring(countByKey[row.countKey]) or ""
         ui.lines[r] = string.format("  %s | %-78s | %3s | %3s",
             marker, row.name, current, total)
     end
