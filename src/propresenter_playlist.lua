@@ -597,7 +597,7 @@ do
         ui.status = statusRow:Append("UIObject")
         ui.status.Anchors = "0,0"
         ui.status.Text = "Starting..."
-        ui.status.TextalignmentH = "Left"
+        ui.status.TextalignmentH = "Right"
         ui.status.HasHover = "No"
         ui.status.Padding = "10,2"
 
