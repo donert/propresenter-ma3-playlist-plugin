@@ -491,21 +491,38 @@ do
     local TITLE_HEIGHT = 60
     local STATUS_HEIGHT = 28
 
-    -- Best effort: MA3's UI color model is not officially documented for
-    -- plugins, so try a few plausible BackColor encodings; on failure the
-    -- header row simply stays uncolored.
-    local function trySetBackColor(cell, color)
-        local variants = {
-            string.format("%.4f,%.4f,%.4f,%.4f", color.r, color.g, color.b, 0.45),
-            string.format("%d,%d,%d", math.floor(color.r * 255),
-                math.floor(color.g * 255), math.floor(color.b * 255)),
-        }
-        for _, encoded in ipairs(variants) do
-            if pcall(function() cell.BackColor = encoded end) then
-                return true
-            end
+    -- BackColor must reference a color OBJECT, not an RGB literal. Acquire a
+    -- named entry in the theme's Global color group once per unique color
+    -- (reusing an existing entry by name) and assign its handle. On any API
+    -- mismatch the header row simply stays uncolored.
+    local function themeColor(color)
+        local hex = string.format("%02x%02x%02x%02x",
+            math.floor(color.r * 255 + 0.5),
+            math.floor(color.g * 255 + 0.5),
+            math.floor(color.b * 255 + 0.5),
+            0x73) -- fixed 45% alpha keeps row text readable on bright colors
+        _G.PPMA3_COLORS = _G.PPMA3_COLORS or {}
+        local cached = _G.PPMA3_COLORS[hex]
+        if cached ~= nil then
+            return cached or nil -- false caches a failed attempt
         end
-        return false
+        local ok, handle = pcall(function()
+            local group = Root().ColorTheme.ColorGroups.Global
+            local name = "PPMA3_" .. hex
+            for i = 1, group:Count() do
+                local child = group:Ptr(i)
+                if child and child.Name == name then
+                    return child
+                end
+            end
+            local created = group:Acquire()
+            created:Set("name", name)
+            created:Set("rgba", hex)
+            return created
+        end)
+        local result = (ok and handle) and handle or false
+        _G.PPMA3_COLORS[hex] = result
+        return result or nil
     end
 
     function Ui.create()
@@ -660,8 +677,11 @@ do
                 cells[2].TextalignmentH = "Centre"
                 pcall(function() cells[2].Font = "Medium20" end)
                 if row.headerColor then
-                    for c = 1, NUM_COLS do
-                        trySetBackColor(cells[c], row.headerColor)
+                    local colorHandle = themeColor(row.headerColor)
+                    if colorHandle then
+                        for c = 1, NUM_COLS do
+                            pcall(function() cells[c].BackColor = colorHandle end)
+                        end
                     end
                 end
             end

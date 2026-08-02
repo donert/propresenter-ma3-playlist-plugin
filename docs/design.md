@@ -148,6 +148,14 @@ BaseInput (700px wide, height tracks row count, min 400x160)
 Structural changes (different playlist/items) rebuild the grid; per-poll
 changes only assign `Text` on existing cells.
 
+**Header row colors:** ProPresenter reports `header_color` (RGBA floats) per
+header item. MA3 UI elements' `BackColor` must reference a color *object* —
+assigning an RGB string makes MA3 attempt (and log-spam) an object-address
+lookup. The plugin therefore acquires a named color entry in
+`Root().ColorTheme.ColorGroups.Global` per unique header color (cached for
+the session, reused by name across runs, fixed 45% alpha for text
+readability) and assigns the object handle.
+
 ## Lifecycle
 
 - **Start / restart:** a global instance counter (`PPMA3_INSTANCE`) makes any
