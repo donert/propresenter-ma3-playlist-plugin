@@ -126,6 +126,50 @@ do
     check("model: empty playlist yields no rows", #Model.buildRows(Json.decode("{}")) == 0)
 end
 
+-- ========================= App config (MA3 no-value quirks) =========================
+-- MA3's GetVar returns NO value at all (not nil) for unset variables, and a
+-- cancelled TextInput may do the same. Regression tests for the first-run
+-- crash: "bad argument #1 to 'tonumber' (value expected)".
+
+do
+    local App, DEFAULTS = plugin.App, plugin.DEFAULTS
+    local store = {}
+    _G.UserVars = function() return "uservars-handle" end
+    _G.GetVar = function(_, name)
+        if store[name] == nil then
+            return -- no value, exactly like MA3
+        end
+        return store[name]
+    end
+    _G.SetVar = function(_, name, value) store[name] = value end
+
+    local host, port = App.readConfig()
+    check("config: defaults when vars never set",
+        host == DEFAULTS.host and port == DEFAULTS.port,
+        tostring(host) .. ":" .. tostring(port))
+
+    App.writeConfig("10.0.0.5", 9999)
+    host, port = App.readConfig()
+    check("config: stored values read back", host == "10.0.0.5" and port == 9999)
+
+    store.PPMA3PORT = "not-a-number"
+    host, port = App.readConfig()
+    check("config: garbage port falls back to default", port == DEFAULTS.port)
+
+    _G.TextInput = function() return end -- cancelled: no value
+    local h, p = App.promptSettings("1.2.3.4", 1025)
+    check("config: cancelled settings keep old values", h == "1.2.3.4" and p == 1025)
+
+    _G.TextInput = function(title)
+        if title:find("IP") then
+            return "5.6.7.8"
+        end
+        return -- port dialog cancelled
+    end
+    h, p = App.promptSettings("1.2.3.4", 1025)
+    check("config: port cancel keeps old port", h == "5.6.7.8" and p == 1025)
+end
+
 -- ========================= Summary =========================
 
 print(string.format("\n%d passed, %d failed", passed, failed))

@@ -556,8 +556,11 @@ local App = {}
 
 do
     function App.readConfig()
+        -- MA3's GetVar returns NO value (not nil) for unset variables, so
+        -- results must land in a local before being passed to any function.
         local host = GetVar(UserVars(), VAR_HOST)
-        local port = tonumber(GetVar(UserVars(), VAR_PORT))
+        local portRaw = GetVar(UserVars(), VAR_PORT)
+        local port = (portRaw ~= nil) and tonumber(portRaw) or nil
         if host == nil or host == "" then
             host = DEFAULTS.host
         end
@@ -573,11 +576,13 @@ do
     end
 
     function App.promptSettings(host, port)
+        -- Cancelled TextInput may return no value; normalize via locals.
         local newHost = TextInput("ProPresenter IP address", host)
         if newHost == nil or newHost == "" then
             return host, port
         end
-        local newPort = tonumber(TextInput("ProPresenter port", tostring(port)))
+        local portInput = TextInput("ProPresenter port", tostring(port))
+        local newPort = (portInput ~= nil) and tonumber(portInput) or nil
         if newPort == nil or newPort < 1 or newPort > 65535 then
             newPort = port
         end
