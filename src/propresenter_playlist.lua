@@ -1,0 +1,837 @@
+-- ProPresenter Playlist for grandMA3 (target: v2.3.2)
+-- Displays the active ProPresenter playlist in an overlay window and keeps it
+-- updated by polling the ProPresenter openapi (v1) over LuaSocket.
+--
+-- Architecture (see docs/design.md):
+--   Json  - bundled pure-Lua JSON decoder (deterministic across platforms)
+--   Http  - non-blocking HTTP GET over LuaSocket; yields while waiting so the
+--           console UI thread is never stalled, even with ProPresenter offline
+--   Model - pure functions turning API JSON into row/table state
+--   Ui    - overlay window built from the MA3 UI object model
+--   App   - polling state machine tying it all together
+--
+-- Json/Http.parseResponse/Model are pure and are exercised by the off-console
+-- test suite (tests/unit_tests.lua) under desktop Lua 5.4.
+
+local pluginName, componentName, signalTable, my_handle = select(1, ...)
+
+local DEFAULTS = {
+    host = "192.168.0.210",
+    port = 1025,
+    pollInterval = 0.5,   -- seconds between polls when healthy
+    offlineInterval = 5,  -- seconds between reconnect attempts when offline
+    requestTimeout = 2,   -- overall deadline per HTTP request
+}
+
+local VAR_HOST = "PPMA3HOST"
+local VAR_PORT = "PPMA3PORT"
+
+-- =========================================================================
+-- Json: minimal strict JSON decoder (objects, arrays, strings with escapes,
+-- numbers, true/false/null). null decodes to Json.null sentinel.
+-- =========================================================================
+local Json = {}
+Json.null = setmetatable({}, { __tostring = function() return "null" end })
+
+do
+    local function decodeError(str, pos, msg)
+        error(string.format("JSON error at %d: %s", pos, msg), 0)
+    end
+
+    local function skipWhitespace(str, pos)
+        local _, e = str:find("^[ \t\r\n]*", pos)
+        return e + 1
+    end
+
+    local parseValue
+
+    local escapeMap = {
+        ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b",
+        f = "\f", n = "\n", r = "\r", t = "\t",
+    }
+
+    local function parseString(str, pos)
+        local out, i = {}, pos + 1
+        while true do
+            local c = str:sub(i, i)
+            if c == "" then
+                decodeError(str, i, "unterminated string")
+            elseif c == '"' then
+                return table.concat(out), i + 1
+            elseif c == "\\" then
+                local esc = str:sub(i + 1, i + 1)
+                if esc == "u" then
+                    local hex = str:sub(i + 2, i + 5)
+                    if not hex:match("^%x%x%x%x$") then
+                        decodeError(str, i, "bad unicode escape")
+                    end
+                    out[#out + 1] = utf8.char(tonumber(hex, 16))
+                    i = i + 6
+                elseif escapeMap[esc] then
+                    out[#out + 1] = escapeMap[esc]
+                    i = i + 2
+                else
+                    decodeError(str, i, "bad escape '\\" .. esc .. "'")
+                end
+            else
+                out[#out + 1] = c
+                i = i + 1
+            end
+        end
+    end
+
+    local function parseNumber(str, pos)
+        local numStr = str:match("^-?%d+%.?%d*[eE]?[+%-]?%d*", pos)
+        local n = tonumber(numStr)
+        if not n then
+            decodeError(str, pos, "bad number")
+        end
+        return n, pos + #numStr
+    end
+
+    local function parseArray(str, pos)
+        local arr, i = {}, skipWhitespace(str, pos + 1)
+        if str:sub(i, i) == "]" then
+            return arr, i + 1
+        end
+        while true do
+            local v
+            v, i = parseValue(str, i)
+            arr[#arr + 1] = v
+            i = skipWhitespace(str, i)
+            local c = str:sub(i, i)
+            if c == "]" then
+                return arr, i + 1
+            elseif c == "," then
+                i = skipWhitespace(str, i + 1)
+            else
+                decodeError(str, i, "expected ',' or ']'")
+            end
+        end
+    end
+
+    local function parseObject(str, pos)
+        local obj, i = {}, skipWhitespace(str, pos + 1)
+        if str:sub(i, i) == "}" then
+            return obj, i + 1
+        end
+        while true do
+            if str:sub(i, i) ~= '"' then
+                decodeError(str, i, "expected object key")
+            end
+            local key, v
+            key, i = parseString(str, i)
+            i = skipWhitespace(str, i)
+            if str:sub(i, i) ~= ":" then
+                decodeError(str, i, "expected ':'")
+            end
+            i = skipWhitespace(str, i + 1)
+            v, i = parseValue(str, i)
+            obj[key] = v
+            i = skipWhitespace(str, i)
+            local c = str:sub(i, i)
+            if c == "}" then
+                return obj, i + 1
+            elseif c == "," then
+                i = skipWhitespace(str, i + 1)
+            else
+                decodeError(str, i, "expected ',' or '}'")
+            end
+        end
+    end
+
+    parseValue = function(str, pos)
+        local c = str:sub(pos, pos)
+        if c == "{" then
+            return parseObject(str, pos)
+        elseif c == "[" then
+            return parseArray(str, pos)
+        elseif c == '"' then
+            return parseString(str, pos)
+        elseif c == "t" and str:sub(pos, pos + 3) == "true" then
+            return true, pos + 4
+        elseif c == "f" and str:sub(pos, pos + 4) == "false" then
+            return false, pos + 5
+        elseif c == "n" and str:sub(pos, pos + 3) == "null" then
+            return Json.null, pos + 4
+        elseif c:match("[%-%d]") then
+            return parseNumber(str, pos)
+        end
+        decodeError(str, pos, "unexpected character '" .. c .. "'")
+    end
+
+    -- Returns value or nil, errorMessage
+    function Json.decode(str)
+        local ok, result = pcall(function()
+            local v, pos = parseValue(str, skipWhitespace(str, 1))
+            pos = skipWhitespace(str, pos)
+            if pos <= #str then
+                decodeError(str, pos, "trailing garbage")
+            end
+            return v
+        end)
+        if ok then
+            return result
+        end
+        return nil, result
+    end
+
+    function Json.isNull(v)
+        return v == nil or v == Json.null
+    end
+end
+
+-- =========================================================================
+-- Http: non-blocking GET over LuaSocket. All waiting is done in short
+-- coroutine.yield slices; an overall deadline bounds every request.
+-- =========================================================================
+local Http = {}
+
+do
+    -- Parses a complete HTTP/1.1 response (we request Connection: close and
+    -- read until the server closes). Handles Content-Length and chunked
+    -- transfer encoding. Returns statusCode, body or nil, errorMessage.
+    function Http.parseResponse(raw)
+        local statusLine, rest = raw:match("^(.-)\r\n(.*)$")
+        if not statusLine then
+            return nil, "malformed response (no status line)"
+        end
+        local status = tonumber(statusLine:match("^HTTP/%d%.%d (%d%d%d)"))
+        if not status then
+            return nil, "malformed status line: " .. statusLine
+        end
+        local headerBlock, body = rest:match("^(.-)\r\n\r\n(.*)$")
+        if not headerBlock then
+            -- No blank line: headers only, empty body
+            headerBlock, body = rest, ""
+        end
+        local headers = {}
+        for line in headerBlock:gmatch("[^\r\n]+") do
+            local k, v = line:match("^([^:]+):%s*(.*)$")
+            if k then
+                headers[k:lower()] = v
+            end
+        end
+        if (headers["transfer-encoding"] or ""):lower():find("chunked") then
+            local decoded, pos = {}, 1
+            while true do
+                local sizeHex, nextPos = body:match("^(%x+)[^\r\n]*\r\n()", pos)
+                if not sizeHex then
+                    return nil, "malformed chunked body"
+                end
+                local size = tonumber(sizeHex, 16)
+                if size == 0 then
+                    break
+                end
+                decoded[#decoded + 1] = body:sub(nextPos, nextPos + size - 1)
+                pos = nextPos + size + 2 -- skip chunk data + CRLF
+            end
+            body = table.concat(decoded)
+        elseif headers["content-length"] then
+            local len = tonumber(headers["content-length"])
+            if len and #body >= len then
+                body = body:sub(1, len)
+            end
+        end
+        return status, body, headers
+    end
+
+    -- Non-blocking GET. Yields while waiting; never blocks the UI thread.
+    -- Returns statusCode, body or nil, errorMessage.
+    function Http.get(socketLib, host, port, path, timeout)
+        timeout = timeout or DEFAULTS.requestTimeout
+        local deadline = socketLib.gettime() + timeout
+        local tcp = socketLib.tcp()
+        tcp:settimeout(0)
+
+        local function fail(msg)
+            tcp:close()
+            return nil, msg
+        end
+
+        -- Standard LuaSocket non-blocking connect: keep calling connect()
+        -- until it reports established; select() alone can miss transitions.
+        while true do
+            local ok, cerr = tcp:connect(host, port)
+            if ok or cerr == "already connected" then
+                break
+            end
+            if cerr ~= "timeout" and cerr ~= "Operation already in progress" then
+                return fail("connect failed: " .. tostring(cerr))
+            end
+            local _, writable = socketLib.select(nil, { tcp }, 0)
+            if writable and #writable > 0 then
+                break
+            end
+            if socketLib.gettime() > deadline then
+                return fail("connect timeout")
+            end
+            coroutine.yield(0.02)
+        end
+
+        local request = string.format(
+            "GET %s HTTP/1.1\r\nHost: %s:%d\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+            path, host, port)
+        local sent = 1
+        while sent <= #request do
+            local i, err, lastByte = tcp:send(request, sent)
+            if i then
+                sent = i + 1
+            elseif err == "timeout" then
+                sent = lastByte + 1
+                coroutine.yield(0.02)
+            else
+                return fail("send failed: " .. tostring(err))
+            end
+            if socketLib.gettime() > deadline then
+                return fail("send timeout")
+            end
+        end
+
+        local buffer = {}
+        while true do
+            local data, err, partial = tcp:receive(8192)
+            if data then
+                buffer[#buffer + 1] = data
+            elseif partial and #partial > 0 then
+                buffer[#buffer + 1] = partial
+            end
+            if err == "closed" then
+                break
+            elseif err == "timeout" then
+                if socketLib.gettime() > deadline then
+                    return fail("response timeout")
+                end
+                coroutine.yield(0.02)
+            elseif err and err ~= "closed" then
+                return fail("receive failed: " .. tostring(err))
+            end
+        end
+        tcp:close()
+
+        local raw = table.concat(buffer)
+        if #raw == 0 then
+            return nil, "empty reply"
+        end
+        return Http.parseResponse(raw)
+    end
+end
+
+-- =========================================================================
+-- Model: pure transformations from decoded API JSON to display state.
+-- =========================================================================
+local Model = {}
+
+do
+    -- /v1/playlist/active -> { playlistUuid, playlistName, activeItemUuid } or nil
+    function Model.parseActivePlaylist(decoded)
+        local pres = decoded and decoded.presentation
+        if not pres or Json.isNull(pres) or Json.isNull(pres.playlist) then
+            return nil
+        end
+        local result = {
+            playlistUuid = pres.playlist.uuid,
+            playlistName = pres.playlist.name,
+        }
+        if not Json.isNull(pres.item) then
+            result.activeItemUuid = pres.item.uuid
+        end
+        return result
+    end
+
+    -- /v1/playlist/{uuid} -> array of rows:
+    --   { kind = "presentation"|"header"|"other", name, itemUuid, presUuid|nil }
+    function Model.buildRows(decoded)
+        local rows = {}
+        for _, item in ipairs((decoded and decoded.items) or {}) do
+            local kind = item.type
+            if kind ~= "presentation" and kind ~= "header" then
+                kind = "other" -- placeholders, media, etc: shown, no slide data
+            end
+            local presUuid = nil
+            if item.presentation_info and
+               not Json.isNull(item.presentation_info) and
+               not Json.isNull(item.presentation_info.presentation_uuid) then
+                presUuid = item.presentation_info.presentation_uuid
+            end
+            rows[#rows + 1] = {
+                kind = kind,
+                name = (item.id and item.id.name) or "?",
+                itemUuid = item.id and item.id.uuid,
+                presUuid = presUuid,
+            }
+        end
+        return rows
+    end
+
+    -- /v1/presentation/{uuid} -> total slide count
+    function Model.slideCount(decoded)
+        local total = 0
+        local pres = decoded and decoded.presentation
+        for _, group in ipairs((pres and pres.groups) or {}) do
+            if not Json.isNull(group.slides) then
+                total = total + #group.slides
+            end
+        end
+        return total
+    end
+
+    -- /v1/presentation/slide_index -> { slideIndex (0-based), presUuid, presName } or nil
+    function Model.parseSlideIndex(decoded)
+        local pi = decoded and decoded.presentation_index
+        if not pi or Json.isNull(pi) then
+            return nil
+        end
+        return {
+            slideIndex = pi.index,
+            presUuid = pi.presentation_id and pi.presentation_id.uuid,
+            presName = pi.presentation_id and pi.presentation_id.name,
+        }
+    end
+
+    -- Cheap fingerprint to detect playlist content changes between polls
+    function Model.rowsFingerprint(rows)
+        local parts = {}
+        for _, row in ipairs(rows) do
+            parts[#parts + 1] = tostring(row.itemUuid) .. row.name
+        end
+        return table.concat(parts, "|")
+    end
+end
+
+-- =========================================================================
+-- Ui: overlay window. Only compiled/used inside MA3.
+-- =========================================================================
+local Ui = {}
+
+do
+    local COL_SIZES = { "40", nil, "110", "110" } -- nil = stretch
+    local ROW_HEIGHT = 34
+    local TITLE_HEIGHT = 60
+    local STATUS_HEIGHT = 28
+
+    function Ui.create()
+        local display = GetFocusDisplay()
+        if not display then
+            return nil, "no focused display"
+        end
+        local overlay = display.ScreenOverlay
+        if not overlay then
+            return nil, "no screen overlay"
+        end
+
+        local ui = { rowCells = {} }
+
+        ui.window = overlay:Append("BaseInput")
+        ui.window.Name = "PPMA3Window"
+        ui.window.W = 700
+        ui.window.H = 300
+        ui.window.MinSize = "400,160"
+        ui.window.AutoClose = "No"
+        ui.window.CloseOnEscape = "No"
+        ui.window.Columns = 1
+        ui.window.Rows = 3
+        ui.window[1][1].SizePolicy = "Fixed"
+        ui.window[1][1].Size = tostring(TITLE_HEIGHT)
+        ui.window[1][2].SizePolicy = "Stretch"
+        ui.window[1][3].SizePolicy = "Fixed"
+        ui.window[1][3].Size = tostring(STATUS_HEIGHT)
+
+        local titleBar = ui.window:Append("TitleBar")
+        titleBar.Anchors = "0,0"
+        titleBar.Columns = 3
+        titleBar.Rows = 1
+        titleBar[2][2].SizePolicy = "Fixed"
+        titleBar[2][2].Size = "90"
+        titleBar[2][3].SizePolicy = "Fixed"
+        titleBar[2][3].Size = "50"
+        titleBar.Texture = "corner2"
+
+        ui.title = titleBar:Append("TitleButton")
+        ui.title.Text = "ProPresenter Playlist"
+        ui.title.Anchors = "0,0"
+        ui.title.Texture = "corner1"
+
+        ui.settingsButton = titleBar:Append("TitleButton")
+        ui.settingsButton.Text = "Setup"
+        ui.settingsButton.Anchors = "1,0"
+        ui.settingsButton.Texture = "corner0"
+
+        local closeButton = titleBar:Append("CloseButton")
+        closeButton.Anchors = "2,0"
+        closeButton.Texture = "corner2"
+
+        ui.grid = ui.window:Append("UILayoutGrid")
+        ui.grid.Anchors = "0,1"
+
+        ui.status = ui.window:Append("UIObject")
+        ui.status.Anchors = "0,2"
+        ui.status.Text = "Starting..."
+        ui.status.TextalignmentH = "Left"
+        ui.status.HasHover = "No"
+        ui.status.Padding = "10,2"
+
+        return ui
+    end
+
+    function Ui.isAlive(ui)
+        local ok, valid = pcall(function() return IsValid(ui.window) end)
+        return ok and valid
+    end
+
+    function Ui.destroy(ui)
+        if ui and Ui.isAlive(ui) then
+            pcall(function() ui.window:Delete() end)
+        end
+    end
+
+    function Ui.setTitle(ui, text)
+        ui.title.Text = text
+    end
+
+    function Ui.setStatus(ui, text)
+        ui.status.Text = text
+    end
+
+    -- Rebuilds the table grid for a new set of rows.
+    function Ui.buildTable(ui, rows)
+        ui.grid:ClearUIChildren()
+        ui.rowCells = {}
+        ui.grid.Columns = 4
+        ui.grid.Rows = math.max(#rows, 1)
+        pcall(function()
+            for col, size in pairs(COL_SIZES) do
+                if size then
+                    ui.grid[2][col].SizePolicy = "Fixed"
+                    ui.grid[2][col].Size = size
+                end
+            end
+        end)
+
+        for r, row in ipairs(rows) do
+            local cells = {}
+            for c = 1, 4 do
+                local cell = ui.grid:Append("UIObject")
+                cell.Anchors = string.format("%d,%d", c - 1, r - 1)
+                cell.TextalignmentH = (c == 1) and "Centre" or "Left"
+                cell.HasHover = "No"
+                cell.Padding = "8,2"
+                cell.Text = ""
+                cells[c] = cell
+            end
+            cells[2].Text = row.name
+            if row.kind == "header" then
+                cells[2].TextalignmentH = "Centre"
+                pcall(function() cells[2].Font = "Medium20" end)
+            end
+            ui.rowCells[r] = cells
+        end
+
+        local wantedH = TITLE_HEIGHT + STATUS_HEIGHT + ROW_HEIGHT * math.max(#rows, 1) + 10
+        ui.window.H = math.min(wantedH, 900)
+    end
+
+    -- Updates per-poll dynamic state: active marker, slide index, totals.
+    -- activeRow may be nil (nothing live from this playlist).
+    function Ui.updateDynamic(ui, rows, activeRow, slideIndex1Based, countByPres)
+        for r, row in ipairs(rows) do
+            local cells = ui.rowCells[r]
+            if cells then
+                local isActive = (r == activeRow)
+                cells[1].Text = isActive and ">" or ""
+                cells[3].Text = (isActive and slideIndex1Based)
+                    and tostring(slideIndex1Based) or ""
+                if row.presUuid and countByPres[row.presUuid] then
+                    cells[4].Text = tostring(countByPres[row.presUuid])
+                end
+            end
+        end
+    end
+end
+
+-- =========================================================================
+-- App: polling state machine.
+-- =========================================================================
+local App = {}
+
+do
+    function App.readConfig()
+        local host = GetVar(UserVars(), VAR_HOST)
+        local port = tonumber(GetVar(UserVars(), VAR_PORT))
+        if host == nil or host == "" then
+            host = DEFAULTS.host
+        end
+        if port == nil then
+            port = DEFAULTS.port
+        end
+        return host, port
+    end
+
+    function App.writeConfig(host, port)
+        SetVar(UserVars(), VAR_HOST, host)
+        SetVar(UserVars(), VAR_PORT, tostring(port))
+    end
+
+    function App.promptSettings(host, port)
+        local newHost = TextInput("ProPresenter IP address", host)
+        if newHost == nil or newHost == "" then
+            return host, port
+        end
+        local newPort = tonumber(TextInput("ProPresenter port", tostring(port)))
+        if newPort == nil or newPort < 1 or newPort > 65535 then
+            newPort = port
+        end
+        return newHost, newPort
+    end
+
+    function App.new(socketLib)
+        return {
+            socket = socketLib,
+            host = nil,
+            port = nil,
+            playlistUuid = nil,
+            playlistName = nil,
+            rows = {},
+            rowsFingerprint = "",
+            rowByItemUuid = {},
+            rowByPresUuid = {},
+            activeItemUuid = nil,
+            countByPres = {},      -- presUuid -> slide count (session cache)
+            countQueue = {},       -- presUuids awaiting a count fetch
+            online = false,
+        }
+    end
+
+    function App.getJson(state, path)
+        local status, body = Http.get(state.socket, state.host, state.port,
+            path, DEFAULTS.requestTimeout)
+        if not status then
+            return nil, body
+        end
+        if status ~= 200 then
+            return nil, "HTTP " .. tostring(status) .. " for " .. path
+        end
+        local decoded, err = Json.decode(body)
+        if not decoded then
+            return nil, "bad JSON for " .. path .. ": " .. tostring(err)
+        end
+        return decoded
+    end
+
+    -- Loads playlist item list and refreshes the row model.
+    function App.loadPlaylist(state, ui)
+        local decoded, err = App.getJson(state,
+            "/v1/playlist/" .. state.playlistUuid)
+        if not decoded then
+            return nil, err
+        end
+        local rows = Model.buildRows(decoded)
+        local fingerprint = Model.rowsFingerprint(rows)
+        if fingerprint ~= state.rowsFingerprint then
+            state.rows = rows
+            state.rowsFingerprint = fingerprint
+            state.rowByItemUuid = {}
+            state.rowByPresUuid = {}
+            state.countQueue = {}
+            for r, row in ipairs(rows) do
+                if row.itemUuid then
+                    state.rowByItemUuid[row.itemUuid] = r
+                end
+                if row.presUuid then
+                    if not state.rowByPresUuid[row.presUuid] then
+                        state.rowByPresUuid[row.presUuid] = r
+                    end
+                    if not state.countByPres[row.presUuid] then
+                        state.countQueue[#state.countQueue + 1] = row.presUuid
+                    end
+                end
+            end
+            Ui.buildTable(ui, rows)
+        end
+        return true
+    end
+
+    -- Fetches one queued slide count per tick to spread request load.
+    function App.pumpCountQueue(state)
+        local presUuid = table.remove(state.countQueue, 1)
+        if not presUuid then
+            return
+        end
+        local decoded = App.getJson(state, "/v1/presentation/" .. presUuid)
+        if decoded then
+            state.countByPres[presUuid] = Model.slideCount(decoded)
+        else
+            -- retry later; push to back of queue
+            state.countQueue[#state.countQueue + 1] = presUuid
+        end
+    end
+
+    -- One poll cycle. Returns true if healthy, nil+err on communication loss.
+    function App.tick(state, ui)
+        local active, err = App.getJson(state, "/v1/playlist/active")
+        if not active and err then
+            return nil, err
+        end
+
+        -- ProPresenter only reports an "active playlist" when the operator
+        -- triggered from the playlist UI; a presentation can be live while
+        -- this endpoint returns nulls (verified against ProPresenter 21.3).
+        -- So: adopt new playlist info when reported, otherwise keep showing
+        -- the last-known playlist rather than blanking the table.
+        local activeInfo = Model.parseActivePlaylist(active)
+        if activeInfo then
+            if activeInfo.playlistUuid ~= state.playlistUuid then
+                state.playlistUuid = activeInfo.playlistUuid
+                state.playlistName = activeInfo.playlistName
+                state.rowsFingerprint = "" -- force rebuild
+            end
+            state.activeItemUuid = activeInfo.activeItemUuid
+        end
+
+        local slideDecoded = App.getJson(state, "/v1/presentation/slide_index")
+        local slideInfo = slideDecoded and Model.parseSlideIndex(slideDecoded)
+
+        if not state.playlistUuid then
+            Ui.setTitle(ui, (slideInfo and slideInfo.presName)
+                or "ProPresenter Playlist")
+            Ui.buildTable(ui, {})
+            Ui.setStatus(ui, string.format("Connected to %s:%d - no active playlist",
+                state.host, state.port))
+            return true
+        end
+
+        local ok, loadErr = App.loadPlaylist(state, ui)
+        if not ok then
+            return nil, loadErr
+        end
+
+        App.pumpCountQueue(state)
+
+        -- Active row: playlist/active item when reported, else match the live
+        -- presentation from slide_index against the playlist rows.
+        local activeRow = state.activeItemUuid
+            and state.rowByItemUuid[state.activeItemUuid]
+        if not activeRow and slideInfo and slideInfo.presUuid then
+            activeRow = state.rowByPresUuid[slideInfo.presUuid]
+        end
+
+        -- Only show a slide number when the live presentation really is the
+        -- one in the active row (operator may be presenting from the library).
+        local activeRowData = activeRow and state.rows[activeRow]
+        local slideIndex1 = nil
+        if slideInfo and slideInfo.slideIndex ~= nil and
+           not Json.isNull(slideInfo.slideIndex) and
+           activeRowData and activeRowData.presUuid == slideInfo.presUuid then
+            slideIndex1 = slideInfo.slideIndex + 1
+        end
+
+        Ui.setTitle(ui, (activeRowData and activeRowData.name)
+            or state.playlistName or "ProPresenter Playlist")
+        Ui.updateDynamic(ui, state.rows, activeRow, slideIndex1, state.countByPres)
+
+        local pending = #state.countQueue
+        Ui.setStatus(ui, string.format("Connected to %s:%d%s",
+            state.host, state.port,
+            pending > 0 and (" - loading slide counts (" .. pending .. ")") or ""))
+        return true
+    end
+end
+
+-- =========================================================================
+-- Plugin entry point / main loop
+-- =========================================================================
+local function main()
+    local okSocket, socketLib = pcall(require, "socket")
+    if not okSocket then
+        ErrPrintf("PPMA3: LuaSocket unavailable: %s", tostring(socketLib))
+        return
+    end
+
+    -- Superseding token: clicking the plugin again replaces the running instance
+    _G.PPMA3_INSTANCE = (_G.PPMA3_INSTANCE or 0) + 1
+    local myInstance = _G.PPMA3_INSTANCE
+    if _G.PPMA3_UI then
+        Ui.destroy(_G.PPMA3_UI)
+        _G.PPMA3_UI = nil
+    end
+
+    local state = App.new(socketLib)
+    state.host, state.port = App.readConfig()
+
+    local ui, uiErr = Ui.create()
+    if not ui then
+        ErrPrintf("PPMA3: cannot create window: %s", tostring(uiErr))
+        return
+    end
+    _G.PPMA3_UI = ui
+
+    ui.settingsButton.PluginComponent = my_handle
+    ui.settingsButton.Clicked = "OnSettingsClicked"
+    signalTable.OnSettingsClicked = function()
+        _G.PPMA3_SETTINGS_REQUESTED = true
+    end
+
+    Printf("PPMA3: started, polling %s:%d", state.host, state.port)
+    local failureCount = 0
+
+    while true do
+        if _G.PPMA3_INSTANCE ~= myInstance then
+            Printf("PPMA3: superseded by new instance, stopping")
+            return
+        end
+        if not Ui.isAlive(ui) then
+            Printf("PPMA3: window closed, stopping")
+            return
+        end
+
+        if _G.PPMA3_SETTINGS_REQUESTED then
+            _G.PPMA3_SETTINGS_REQUESTED = false
+            local newHost, newPort = App.promptSettings(state.host, state.port)
+            if newHost ~= state.host or newPort ~= state.port then
+                state.host, state.port = newHost, newPort
+                App.writeConfig(newHost, newPort)
+                state.playlistUuid = nil
+                state.rowsFingerprint = ""
+                failureCount = 0
+                Printf("PPMA3: target changed to %s:%d", newHost, newPort)
+            end
+        end
+
+        local ok, healthy, err = pcall(App.tick, state, ui)
+        if not ok then
+            -- tick itself raised: log and keep the loop alive
+            ErrPrintf("PPMA3: internal error: %s", tostring(healthy))
+            healthy, err = nil, "internal error"
+        end
+
+        if healthy then
+            failureCount = 0
+            state.online = true
+            coroutine.yield(DEFAULTS.pollInterval)
+        else
+            failureCount = failureCount + 1
+            if state.online or failureCount == 1 then
+                Printf("PPMA3: connection problem: %s", tostring(err))
+            end
+            state.online = false
+            Ui.setStatus(ui, string.format(
+                "OFFLINE - cannot reach %s:%d (%s) - retrying every %ds",
+                state.host, state.port, tostring(err), DEFAULTS.offlineInterval))
+            coroutine.yield(DEFAULTS.offlineInterval)
+        end
+    end
+end
+
+-- Inside MA3, hand the entry point to the console. Under desktop Lua (tests),
+-- export the pure internals instead.
+if Printf ~= nil then
+    return main
+end
+return {
+    Json = Json,
+    Http = Http,
+    Model = Model,
+    Ui = Ui,
+    App = App,
+    DEFAULTS = DEFAULTS,
+}

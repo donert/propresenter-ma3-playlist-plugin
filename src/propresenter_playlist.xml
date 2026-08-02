@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GMA3 DataVersion="2.2.5.2">
+    <UserPlugin Name="ProPresenterPlaylist" Author="Terry Doner" Version="0.1.0">
+        <ComponentLua Name="ProPresenterPlaylist" FileName="propresenter_playlist.lua" />
+    </UserPlugin>
+</GMA3>
