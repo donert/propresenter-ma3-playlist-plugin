@@ -143,31 +143,44 @@ do
     end
     _G.SetVar = function(_, name, value) store[name] = value end
 
-    local host, port = App.readConfig()
+    local host, port, configured = App.readConfig()
     check("config: defaults when vars never set",
-        host == DEFAULTS.host and port == DEFAULTS.port,
+        host == DEFAULTS.host and port == DEFAULTS.port and configured == false,
         tostring(host) .. ":" .. tostring(port))
 
     App.writeConfig("10.0.0.5", 9999)
-    host, port = App.readConfig()
+    host, port, configured = App.readConfig()
     check("config: stored values read back", host == "10.0.0.5" and port == 9999)
+    check("config: unvalidated target counts as unconfigured", configured == false)
+
+    App.markValidated()
+    host, port, configured = App.readConfig()
+    check("config: validated target counts as configured", configured == true)
+
+    App.writeConfig("10.0.0.6", 9999)
+    host, port, configured = App.readConfig()
+    check("config: settings change clears validation", configured == false)
 
     store.PPMA3PORT = "not-a-number"
     host, port = App.readConfig()
     check("config: garbage port falls back to default", port == DEFAULTS.port)
 
-    _G.TextInput = function() return end -- cancelled: no value
+    -- Settings dialog (MessageBox with inputs)
+    _G.MessageBox = function() return end -- dialog failed: no value
     local h, p = App.promptSettings("1.2.3.4", 1025)
-    check("config: cancelled settings keep old values", h == "1.2.3.4" and p == 1025)
+    check("config: failed dialog keeps old values", h == "1.2.3.4" and p == 1025)
 
-    _G.TextInput = function(title)
-        if title:find("IP") then
-            return "5.6.7.8"
-        end
-        return -- port dialog cancelled
-    end
+    _G.MessageBox = function() return { result = 0, inputs = { Host = "9.9.9.9", Port = "2000" } } end
     h, p = App.promptSettings("1.2.3.4", 1025)
-    check("config: port cancel keeps old port", h == "5.6.7.8" and p == 1025)
+    check("config: cancel keeps old values", h == "1.2.3.4" and p == 1025)
+
+    _G.MessageBox = function() return { result = 1, inputs = { Host = "5.6.7.8", Port = "2000" } } end
+    h, p = App.promptSettings("1.2.3.4", 1025)
+    check("config: ok applies new values", h == "5.6.7.8" and p == 2000)
+
+    _G.MessageBox = function() return { result = 1, inputs = { Host = "", Port = "99999" } } end
+    h, p = App.promptSettings("1.2.3.4", 1025)
+    check("config: empty host / bad port fall back", h == "1.2.3.4" and p == 1025)
 end
 
 -- ========================= Summary =========================

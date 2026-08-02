@@ -25,6 +25,7 @@ local DEFAULTS = {
 
 local VAR_HOST = "PPMA3HOST"
 local VAR_PORT = "PPMA3PORT"
+local VAR_VALIDATED = "PPMA3OK" -- "1" once the saved target has connected
 
 -- =========================================================================
 -- Json: minimal strict JSON decoder (objects, arrays, strings with escapes,
@@ -574,23 +575,48 @@ do
         if port == nil then
             port = DEFAULTS.port
         end
+        -- Only count as configured once the saved target has connected at
+        -- least once; until then the setup dialog auto-opens on start.
+        local validated = GetVar(UserVars(), VAR_VALIDATED)
         local configured = GetVar(UserVars(), VAR_HOST) ~= nil
+            and (validated == "1" or validated == 1)
         return host, port, configured
+    end
+
+    function App.markValidated()
+        SetVar(UserVars(), VAR_VALIDATED, "1")
     end
 
     function App.writeConfig(host, port)
         SetVar(UserVars(), VAR_HOST, host)
         SetVar(UserVars(), VAR_PORT, tostring(port))
+        SetVar(UserVars(), VAR_VALIDATED, "0") -- revalidate on next connect
     end
 
+    -- Settings dialog via MessageBox with input fields (official API;
+    -- TextInput proved unreliable from a plugin coroutine on 2.3.2).
     function App.promptSettings(host, port)
-        -- Cancelled TextInput may return no value; normalize via locals.
-        local newHost = TextInput("ProPresenter IP address", host)
-        if newHost == nil or newHost == "" then
+        local res = MessageBox({
+            title = "ProPresenter Setup",
+            message = "Address of the ProPresenter machine",
+            commands = {
+                { value = 1, name = "Ok" },
+                { value = 0, name = "Cancel" },
+            },
+            inputs = {
+                { name = "Host", value = host },
+                { name = "Port", value = tostring(port), whiteFilter = "0123456789" },
+            },
+        })
+        if type(res) ~= "table" or (res.result ~= 1 and res.success ~= true) then
             return host, port
         end
-        local portInput = TextInput("ProPresenter port", tostring(port))
-        local newPort = (portInput ~= nil) and tonumber(portInput) or nil
+        local inputs = res.inputs or {}
+        local newHost = inputs.Host
+        if newHost == nil or newHost == "" then
+            newHost = host
+        end
+        local newPort = (inputs.Port ~= nil) and tonumber(inputs.Port) or nil
         if newPort == nil or newPort < 1 or newPort > 65535 then
             newPort = port
         end
@@ -782,6 +808,7 @@ local function main()
     ui.settingsButton.PluginComponent = my_handle
     ui.settingsButton.Clicked = "OnSettingsClicked"
     signalTable.OnSettingsClicked = function()
+        Printf("PPMA3: Setup clicked")
         _G.PPMA3_SETTINGS_REQUESTED = true
     end
 
@@ -806,13 +833,17 @@ local function main()
 
         if _G.PPMA3_SETTINGS_REQUESTED then
             _G.PPMA3_SETTINGS_REQUESTED = false
-            local newHost, newPort = App.promptSettings(state.host, state.port)
-            local changed = newHost ~= state.host or newPort ~= state.port
-            state.host, state.port = newHost, newPort
-            App.writeConfig(newHost, newPort) -- persist even if unchanged (first run)
-            if changed then
+            Printf("PPMA3: opening setup dialog")
+            local okPrompt, newHost, newPort =
+                pcall(App.promptSettings, state.host, state.port)
+            if not okPrompt then
+                ErrPrintf("PPMA3: setup dialog failed: %s", tostring(newHost))
+            elseif newHost ~= state.host or newPort ~= state.port then
+                state.host, state.port = newHost, newPort
+                App.writeConfig(newHost, newPort)
                 state.playlistUuid = nil
                 state.rowsFingerprint = ""
+                state.online = false -- next healthy tick re-validates the target
                 failureCount = 0
                 Printf("PPMA3: target changed to %s:%d", newHost, newPort)
             end
@@ -827,6 +858,9 @@ local function main()
 
         if healthy then
             failureCount = 0
+            if not state.online then
+                App.markValidated() -- saved target works; no more auto-prompts
+            end
             state.online = true
             coroutine.yield(DEFAULTS.pollInterval)
         else
