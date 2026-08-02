@@ -89,11 +89,16 @@ canonical test playlist, correct IP/port configured via Setup.
 | M16 | Window close | Close via X | Window gone; "PPMA3: window closed, stopping" logged; no further polling |
 | M17 | UI responsiveness | While connected AND while offline, operate the console (views, encoders, playback) | No stutter or freeze attributable to the plugin |
 | M18 | Long session | Leave running ≥ 1 hour during rehearsal | No degradation, no memory-related errors, still updating |
+| M19 | Column titles | Open the window | Title row reads Presentation / Slide / Total / Groups, blank over the marker column |
+| M20 | Number alignment | View a row with slide values | Slide and Total values centered in their columns |
+| M21 | Header colors | Load the test playlist (colored headers) | Header rows tinted red / yellow / purple at reduced opacity, text readable, no "could not resolve" log lines |
+| M22 | Groups column | Trigger a song with an arrangement, advance slides | Active row shows "current > next" group; "(end)" on the last slide; blank for presentations with unnamed groups |
+| M23 | Row highlight | Move activation between presentations | Active row highlighted light grey in addition to ">"; previously active row returns to the normal background (not black); header tints unaffected |
 
 ## Level 5 — Production platform verification (onPC Wing XT)
 
 Before first production use, repeat on the Wing XT (Windows): **M1, M3, M4,
-M10, M11, M12, M13, M14, M17**. Rationale: same MA3 software but different
+M10, M11, M12, M13, M14, M17**, plus a quick visual pass of **M19–M23**. Rationale: same MA3 software but different
 OS network stack and different ProPresenter instance — connect behavior,
 error strings, and timing are the credible differences; pure logic is already
 covered.
