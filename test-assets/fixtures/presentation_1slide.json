@@ -1,0 +1,40 @@
+{
+  "presentation": {
+    "id": {
+      "uuid": "9DF89FF3-5198-4FF5-A10B-4ACB96C7D567",
+      "name": "MA3 Plugin Test - 1 slide",
+      "index": 73
+    },
+    "groups": [
+      {
+        "name": "",
+        "color": {
+          "red": 0.3999999761581421,
+          "green": 0.3999999761581421,
+          "blue": 0.3999999761581421,
+          "alpha": 1.0
+        },
+        "slides": [
+          {
+            "enabled": true,
+            "notes": "",
+            "text": "",
+            "label": "",
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "uuid": "F19F9E68-F085-433D-8008-14B05D7BA23A"
+      }
+    ],
+    "has_timeline": false,
+    "presentation_path": "/Users/donert/Documents/ProPresenter/Libraries/Testing/MA3 Plugin Test - 1 slide.pro",
+    "destination": "presentation",
+    "arrangements": [],
+    "current_arrangement": "",
+    "type": "standard",
+    "is_authorized": true
+  }
+}

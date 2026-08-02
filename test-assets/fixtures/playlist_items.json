@@ -1,0 +1,119 @@
+{
+  "id": {
+    "uuid": "BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0",
+    "name": "MA3 Plugin Test Playlist",
+    "index": 6
+  },
+  "items": [
+    {
+      "id": {
+        "uuid": "12E3C377-3AA1-4F94-BC71-FADEE30D927D",
+        "name": "MA3 Plugin Test - 0 slides",
+        "index": 0
+      },
+      "type": "placeholder",
+      "is_hidden": false,
+      "is_pco": false,
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "E4CC343F-1083-418F-A4D5-15E11AE9CF1A",
+        "name": "Header 1",
+        "index": 1
+      },
+      "type": "header",
+      "is_hidden": false,
+      "is_pco": false,
+      "header_color": {
+        "red": 1.0,
+        "green": 0.1491314173,
+        "blue": 0.0,
+        "alpha": 1.0
+      },
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "F81A560F-876B-44ED-9470-22777E59B9A1",
+        "name": "MA3 Plugin Test - 3 slides",
+        "index": 2
+      },
+      "type": "presentation",
+      "is_hidden": false,
+      "is_pco": false,
+      "presentation_info": {
+        "presentation_uuid": "AE39E643-F347-4447-B592-8AEF9E027545",
+        "arrangement_name": "",
+        "arrangement_uuid": ""
+      },
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "593819FA-29EA-464A-9FF6-E0EA874A2DB2",
+        "name": "Header 2",
+        "index": 3
+      },
+      "type": "header",
+      "is_hidden": false,
+      "is_pco": false,
+      "header_color": {
+        "red": 0.9994240403,
+        "green": 0.9855536819,
+        "blue": 0.0,
+        "alpha": 1.0
+      },
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "500FC49C-4861-4587-9C2E-CB2B36AB9690",
+        "name": "MA3 Plugin Test - 1 slide",
+        "index": 4
+      },
+      "type": "presentation",
+      "is_hidden": false,
+      "is_pco": false,
+      "presentation_info": {
+        "presentation_uuid": "9DF89FF3-5198-4FF5-A10B-4ACB96C7D567",
+        "arrangement_name": "",
+        "arrangement_uuid": ""
+      },
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "F6F20C45-4708-4EA3-8B02-5EC7DA031777",
+        "name": "Header 3 ",
+        "index": 5
+      },
+      "type": "header",
+      "is_hidden": false,
+      "is_pco": false,
+      "header_color": {
+        "red": 0.5791940689,
+        "green": 0.1280144453,
+        "blue": 0.5726861358,
+        "alpha": 1.0
+      },
+      "destination": "presentation"
+    },
+    {
+      "id": {
+        "uuid": "9730416A-86E7-4512-A75D-1790D4E33911",
+        "name": "MA3 Plugin Test - with a very long name to test proper layout on the MA3 side",
+        "index": 6
+      },
+      "type": "presentation",
+      "is_hidden": false,
+      "is_pco": false,
+      "presentation_info": {
+        "presentation_uuid": "FB8C4B89-3E84-43B6-BD09-B25636A36ABE",
+        "arrangement_name": "",
+        "arrangement_uuid": ""
+      },
+      "destination": "presentation"
+    }
+  ]
+}

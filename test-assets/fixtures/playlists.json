@@ -1,0 +1,182 @@
+[
+  {
+    "id": {
+      "uuid": "4BA39A76-703D-4C5F-8072-8B74AC551B1D",
+      "name": "March 19, 2023",
+      "index": 0
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "9157824C-E294-43FC-BE58-EC5816FAF5ED",
+      "name": "cog-may18",
+      "index": 1
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "B31E55F8-51DD-4FAD-BD78-BB863CBD049D",
+      "name": "Test",
+      "index": 2
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "45EEDEF9-BB76-418E-852A-0412AF3E8F7C",
+      "name": "x",
+      "index": 3
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "9FDB4408-B76F-4073-B982-52BF4A0E42E9",
+      "name": "Audio Tests",
+      "index": 4
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "A4681169-9203-4D77-9833-00163646788D",
+      "name": "New Playlist 1",
+      "index": 5
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0",
+      "name": "MA3 Plugin Test Playlist",
+      "index": 6
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "6A7F4C03-261A-4A37-AE2A-2BD7C0BC4A4D",
+      "name": "Training",
+      "index": 7
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "6E15B37F-CEA5-46C4-BA99-3C1FBDC6D69A",
+      "name": "triplewide",
+      "index": 8
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "4C8DDA99-B633-4030-A74E-D5B310C29750",
+      "name": "CueCommanderTest",
+      "index": 9
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "AE584C2A-62A0-47A6-B066-F07F42B5F774",
+      "name": "Calibration",
+      "index": 10
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "D40C6295-E7D7-45C8-9997-8EC6812AC1E7",
+      "name": "Ligthing Cues Control with Propresenter",
+      "index": 11
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "40CAED92-54D9-4219-9751-63DEAE007CDA",
+      "name": "countdown Tutorial",
+      "index": 12
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "2FBDE672-49F5-430F-8836-A1644B02B0F9",
+      "name": "March 26, 2023",
+      "index": 13
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "7A85531E-136C-40FB-A523-A4D491DD79A9",
+      "name": "Apr04 Devotional",
+      "index": 14
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "EEB4B737-7708-4641-A619-D613F51538F4",
+      "name": "August 13, 2023",
+      "index": 15
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "5910E599-2B7E-4A36-AEF8-A310FB347221",
+      "name": "dpi Testing",
+      "index": 16
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "8FD378C4-BD87-475A-AB0F-8A3128B2900C",
+      "name": "December 24, 2023",
+      "index": 17
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "9D826354-5809-45C9-B6AA-A40B2B18004E",
+      "name": "Emmanuel in the Tabernacle - February 18, 2024",
+      "index": 18
+    },
+    "field_type": "playlist",
+    "children": []
+  },
+  {
+    "id": {
+      "uuid": "2569312D-E2B3-4AE6-AFD2-E48D5A568964",
+      "name": "AuntHelenFuneral",
+      "index": 19
+    },
+    "field_type": "playlist",
+    "children": []
+  }
+]

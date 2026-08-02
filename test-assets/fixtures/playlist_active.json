@@ -1,0 +1,36 @@
+{
+  "presentation": {
+    "playlist": {
+      "uuid": "BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0",
+      "name": "MA3 Plugin Test Playlist",
+      "index": 6
+    },
+    "item": {
+      "uuid": "F81A560F-876B-44ED-9470-22777E59B9A1",
+      "name": "MA3 Plugin Test - 3 slides",
+      "index": 2
+    },
+    "playlist_item": {
+      "id": {
+        "uuid": "F81A560F-876B-44ED-9470-22777E59B9A1",
+        "name": "MA3 Plugin Test - 3 slides",
+        "index": 2
+      },
+      "type": "presentation",
+      "is_hidden": false,
+      "is_pco": false,
+      "presentation_info": {
+        "presentation_uuid": "AE39E643-F347-4447-B592-8AEF9E027545",
+        "arrangement_name": "",
+        "arrangement_uuid": ""
+      },
+      "target_uuid": "AE39E643-F347-4447-B592-8AEF9E027545",
+      "destination": "presentation"
+    }
+  },
+  "announcements": {
+    "playlist": null,
+    "item": null,
+    "playlist_item": null
+  }
+}

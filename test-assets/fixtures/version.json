@@ -1,0 +1,7 @@
+{
+  "name": "vanadium-mbp",
+  "platform": "mac",
+  "os_version": "26.5.2",
+  "host_description": "ProPresenter 21.3",
+  "api_version": "v1"
+}

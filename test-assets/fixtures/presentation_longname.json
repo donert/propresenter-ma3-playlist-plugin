@@ -1,0 +1,40 @@
+{
+  "presentation": {
+    "id": {
+      "uuid": "FB8C4B89-3E84-43B6-BD09-B25636A36ABE",
+      "name": "MA3 Plugin Test - with a very long name to test proper layout on the MA3 side",
+      "index": 74
+    },
+    "groups": [
+      {
+        "name": "",
+        "color": {
+          "red": 0.3999999761581421,
+          "green": 0.3999999761581421,
+          "blue": 0.3999999761581421,
+          "alpha": 1.0
+        },
+        "slides": [
+          {
+            "enabled": true,
+            "notes": "",
+            "text": "",
+            "label": "",
+            "size": {
+              "width": 1920,
+              "height": 1080
+            }
+          }
+        ],
+        "uuid": "DA3C5382-4322-42C2-8052-423B486F77D8"
+      }
+    ],
+    "has_timeline": false,
+    "presentation_path": "/Users/donert/Documents/ProPresenter/Libraries/Testing/MA3 Plugin Test - with a very long name to test proper layout on the MA3 side.pro",
+    "destination": "presentation",
+    "arrangements": [],
+    "current_arrangement": "",
+    "type": "standard",
+    "is_authorized": true
+  }
+}
