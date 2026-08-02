@@ -496,8 +496,8 @@ do
     -- (reusing an existing entry by name) and assign its handle. On any API
     -- mismatch the header row simply stays uncolored.
     -- Active-row highlight: a lighter grey than the window background
-    local HIGHLIGHT_GREY = { r = 0.55, g = 0.55, b = 0.55 }
-    local CLEAR_BLACK = { r = 0, g = 0, b = 0 }
+    local HIGHLIGHT_GREY = { r = 0.78, g = 0.78, b = 0.78 }
+    local HIGHLIGHT_ALPHA = 0x80 -- 50%
 
     local function themeColor(color, alphaByte)
         local hex = string.format("%02x%02x%02x%02x",
@@ -663,6 +663,7 @@ do
             end
         end)
 
+        ui.defaultBackColor = nil
         for c = 1, NUM_COLS do
             local cell = ui.grid:Append("UIObject")
             cell.Anchors = string.format("%d,0", c - 1)
@@ -671,6 +672,11 @@ do
             cell.HasHover = "No"
             cell.Padding = "8,2"
             pcall(function() cell.Font = "Medium20" end)
+            if c == 1 then
+                -- Capture the true default background so un-highlighting can
+                -- restore it (assigning a transparent color renders black).
+                pcall(function() ui.defaultBackColor = cell.BackColor end)
+            end
         end
 
         for r, row in ipairs(rows) do
@@ -721,19 +727,20 @@ do
             end
         end
 
-        -- Row highlight: only touch colors when the active row moves.
-        if ui.highlightedRow ~= activeRow then
+        -- Row highlight: only touch colors when the active row moves, and
+        -- only if the default background was captured (restoring requires it).
+        if ui.highlightedRow ~= activeRow and ui.defaultBackColor ~= nil then
             local old = ui.highlightedRow
             if old and ui.rowCells[old] then
                 local oldRow = rows[old]
                 setRowBackColor(ui.rowCells[old],
                     (oldRow and oldRow.headerColor)
                         and themeColor(oldRow.headerColor)
-                        or themeColor(CLEAR_BLACK, 0))
+                        or ui.defaultBackColor)
             end
             if activeRow and ui.rowCells[activeRow] then
                 setRowBackColor(ui.rowCells[activeRow],
-                    themeColor(HIGHLIGHT_GREY, 0x59))
+                    themeColor(HIGHLIGHT_GREY, HIGHLIGHT_ALPHA))
             end
             ui.highlightedRow = activeRow
         end
