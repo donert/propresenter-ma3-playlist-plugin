@@ -68,9 +68,10 @@ editor, and paste the contents of `propresenter_playlist.lua` into it.
 
 ### Good to know
 
-- ProPresenter only reports an *active playlist* once the operator has
-  triggered something **from the playlist** (not from the library). Until
-  then the window shows the live presentation name with an empty table.
+- The displayed playlist is ProPresenter's *active* playlist when reported,
+  otherwise the playlist **focused in the sidebar**. With no playlist active
+  or focused at all, the window shows the live presentation name with an
+  empty table.
 - On macOS, never point the plugin (or tests) at `127.0.0.1:1025` — Apple's
   FinderSync service listens there and swallows the connection. Use the
   machine's LAN IP.

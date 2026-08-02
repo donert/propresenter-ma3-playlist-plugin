@@ -8,9 +8,12 @@ so the plugin's full polling path (active playlist -> items -> slide counts
 Usage:  python3 tests/mock_propresenter.py [port] [scenario]
 
 Scenarios:
-  normal     - serve all fixtures (default)
-  noplaylist - /v1/playlist/active reports nulls (nothing triggered from a playlist)
-  error500   - every /v1/* request returns HTTP 500
+  normal      - serve all fixtures (default)
+  noplaylist  - /v1/playlist/active reports nulls (nothing triggered from a playlist)
+  focusedonly - playlist/active reports nulls but playlist/focused works
+                (reproduces ProPresenter 21.3 behavior when the live
+                presentation was not triggered via the playlist-active path)
+  error500    - every /v1/* request returns HTTP 500
 """
 
 import http.server
@@ -22,6 +25,7 @@ FIXTURES = pathlib.Path(__file__).resolve().parent.parent / "test-assets" / "fix
 ROUTES = {
     "/version": "version.json",
     "/v1/playlist/active": "playlist_active.json",
+    "/v1/playlist/focused": "playlist_focused.json",
     "/v1/playlist/BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0": "playlist_items.json",
     "/v1/presentation/slide_index": "presentation_slide_index.json",
     "/v1/presentation/AE39E643-F347-4447-B592-8AEF9E027545": "presentation_3slides.json",
@@ -44,8 +48,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if SCENARIO == "error500" and path.startswith("/v1/"):
             self.send_error(500, "injected failure")
             return
-        if SCENARIO == "noplaylist" and path == "/v1/playlist/active":
+        if SCENARIO in ("noplaylist", "focusedonly") and path == "/v1/playlist/active":
             self.respond(NO_PLAYLIST)
+            return
+        if SCENARIO == "noplaylist" and path == "/v1/playlist/focused":
+            self.send_error(404, "no focused playlist")
             return
         fixture = ROUTES.get(path)
         if fixture is None:

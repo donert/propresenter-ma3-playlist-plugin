@@ -85,14 +85,20 @@ end
 -- ========================= Model vs live fixtures =========================
 
 do
-    local active = Model.parseActivePlaylist(fixture("playlist_active.json"))
+    local active = Model.parsePlaylistPointer(fixture("playlist_active.json"))
     check("model: active playlist parsed", active ~= nil)
     check("model: active playlist uuid",
         active.playlistUuid == "BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0")
     check("model: active item uuid",
-        active.activeItemUuid == "F81A560F-876B-44ED-9470-22777E59B9A1")
+        active.itemUuid == "F81A560F-876B-44ED-9470-22777E59B9A1")
 
-    local noActive = Model.parseActivePlaylist(Json.decode(
+    local focused = Model.parsePlaylistPointer(fixture("playlist_focused.json"))
+    check("model: focused playlist parsed (top-level shape)",
+        focused ~= nil and focused.playlistUuid == "BF22F078-B00F-4EB4-80B8-5A5B36E7F7D0",
+        focused and focused.playlistUuid or "nil")
+    check("model: focused playlist name", focused.playlistName == "MA3 Plugin Test Playlist")
+
+    local noActive = Model.parsePlaylistPointer(Json.decode(
         '{"presentation": {"playlist": null, "item": null, "playlist_item": null},' ..
         ' "announcements": {"playlist": null, "item": null, "playlist_item": null}}'))
     check("model: no active playlist handled", noActive == nil)

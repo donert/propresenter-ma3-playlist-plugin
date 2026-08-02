@@ -33,20 +33,22 @@ The plugin polls the openapi v1 HTTP API (default port 1025):
 
 | Endpoint | Used for |
 |----------|----------|
-| `/v1/playlist/active` | Which playlist is active; which playlist item is active |
+| `/v1/playlist/active` | Which playlist/item is active (only for some trigger paths) |
+| `/v1/playlist/focused` | Fallback playlist identity: what's selected in the sidebar |
 | `/v1/playlist/{uuid}` | The item list (rows of the table) |
 | `/v1/presentation/slide_index` | Live presentation UUID + current slide (0-based) |
 | `/v1/presentation/{uuid}` | Slide total = sum of `groups[].slides` lengths |
 
 Findings that shaped the logic:
 
-- **`/v1/playlist/active` returns nulls unless the operator triggered from the
-  playlist UI.** A presentation can be fully live (reported by
-  `slide_index`) while the playlist reads inactive — e.g. after an
-  API-triggered or library-triggered presentation. The plugin therefore keeps
-  showing the last-known playlist instead of blanking, and falls back to
-  locating the active row by matching the live presentation UUID from
-  `slide_index` against the rows.
+- **`/v1/playlist/active` frequently returns nulls even while a presentation
+  from a playlist is live** (observed on 21.3 whenever the presentation was
+  not triggered via the playlist-active path). The plugin therefore resolves
+  the playlist to display in order of preference: `playlist/active` →
+  `playlist/focused` (the sidebar selection) → last-known playlist. The live
+  row is marked from `playlist/active`'s item when reported, else by matching
+  the live presentation UUID from `slide_index` against the rows; the focused
+  *item* is deliberately ignored (it is just a selection, not "live").
 - **`slide_index` is 0-based**; the display adds 1.
 - Playlist items have three relevant types: `presentation`, `header`, and
   others (e.g. `placeholder`). Headers render as centered divider rows;

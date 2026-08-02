@@ -324,18 +324,20 @@ end
 local Model = {}
 
 do
-    -- /v1/playlist/active -> { playlistUuid, playlistName, activeItemUuid } or nil
-    function Model.parseActivePlaylist(decoded)
-        local pres = decoded and decoded.presentation
-        if not pres or Json.isNull(pres) or Json.isNull(pres.playlist) then
+    -- Parses a playlist pointer from either /v1/playlist/active (data nested
+    -- under .presentation) or /v1/playlist/focused (data at top level).
+    -- -> { playlistUuid, playlistName, itemUuid } or nil
+    function Model.parsePlaylistPointer(decoded)
+        local node = decoded and decoded.presentation or decoded
+        if not node or Json.isNull(node) or Json.isNull(node.playlist) then
             return nil
         end
         local result = {
-            playlistUuid = pres.playlist.uuid,
-            playlistName = pres.playlist.name,
+            playlistUuid = node.playlist.uuid,
+            playlistName = node.playlist.name,
         }
-        if not Json.isNull(pres.item) then
-            result.activeItemUuid = pres.item.uuid
+        if node.item ~= nil and not Json.isNull(node.item) then
+            result.itemUuid = node.item.uuid
         end
         return result
     end
@@ -722,19 +724,27 @@ do
             return nil, err
         end
 
-        -- ProPresenter only reports an "active playlist" when the operator
-        -- triggered from the playlist UI; a presentation can be live while
-        -- this endpoint returns nulls (verified against ProPresenter 21.3).
-        -- So: adopt new playlist info when reported, otherwise keep showing
-        -- the last-known playlist rather than blanking the table.
-        local activeInfo = Model.parseActivePlaylist(active)
-        if activeInfo then
-            if activeInfo.playlistUuid ~= state.playlistUuid then
-                state.playlistUuid = activeInfo.playlistUuid
-                state.playlistName = activeInfo.playlistName
+        -- ProPresenter only reports an "active playlist" for certain trigger
+        -- paths; a presentation can be live while this endpoint returns nulls
+        -- (verified against ProPresenter 21.3). Fall back to the *focused*
+        -- playlist (what's selected in the sidebar), and as a last resort
+        -- keep showing the last-known playlist rather than blanking.
+        local activeInfo = Model.parsePlaylistPointer(active)
+        local pointer = activeInfo
+        if not pointer then
+            local focused = App.getJson(state, "/v1/playlist/focused")
+            pointer = focused and Model.parsePlaylistPointer(focused)
+        end
+        if pointer then
+            if pointer.playlistUuid ~= state.playlistUuid then
+                state.playlistUuid = pointer.playlistUuid
+                state.playlistName = pointer.playlistName
                 state.rowsFingerprint = "" -- force rebuild
             end
-            state.activeItemUuid = activeInfo.activeItemUuid
+            -- Only playlist/active's item is authoritative for "live"; the
+            -- focused item is just the sidebar selection, so ignore it and
+            -- let the slide_index UUID match find the live row instead.
+            state.activeItemUuid = activeInfo and activeInfo.itemUuid or nil
         end
 
         local slideDecoded = App.getJson(state, "/v1/presentation/slide_index")
