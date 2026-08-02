@@ -495,12 +495,16 @@ do
     -- named entry in the theme's Global color group once per unique color
     -- (reusing an existing entry by name) and assign its handle. On any API
     -- mismatch the header row simply stays uncolored.
-    local function themeColor(color)
+    -- Active-row highlight: a lighter grey than the window background
+    local HIGHLIGHT_GREY = { r = 0.55, g = 0.55, b = 0.55 }
+    local CLEAR_BLACK = { r = 0, g = 0, b = 0 }
+
+    local function themeColor(color, alphaByte)
         local hex = string.format("%02x%02x%02x%02x",
             math.floor(color.r * 255 + 0.5),
             math.floor(color.g * 255 + 0.5),
             math.floor(color.b * 255 + 0.5),
-            0x73) -- fixed 45% alpha keeps row text readable on bright colors
+            alphaByte or 0x73) -- default 45% alpha keeps row text readable
         _G.PPMA3_COLORS = _G.PPMA3_COLORS or {}
         local cached = _G.PPMA3_COLORS[hex]
         if cached ~= nil then
@@ -523,6 +527,15 @@ do
         local result = (ok and handle) and handle or false
         _G.PPMA3_COLORS[hex] = result
         return result or nil
+    end
+
+    local function setRowBackColor(cells, colorHandle)
+        if not colorHandle then
+            return
+        end
+        for c = 1, NUM_COLS do
+            pcall(function() cells[c].BackColor = colorHandle end)
+        end
     end
 
     function Ui.create()
@@ -677,16 +690,12 @@ do
                 cells[2].TextalignmentH = "Centre"
                 pcall(function() cells[2].Font = "Medium20" end)
                 if row.headerColor then
-                    local colorHandle = themeColor(row.headerColor)
-                    if colorHandle then
-                        for c = 1, NUM_COLS do
-                            pcall(function() cells[c].BackColor = colorHandle end)
-                        end
-                    end
+                    setRowBackColor(cells, themeColor(row.headerColor))
                 end
             end
             ui.rowCells[r] = cells
         end
+        ui.highlightedRow = nil
 
         local wantedH = TITLE_HEIGHT + STATUS_HEIGHT
             + ROW_HEIGHT * (math.max(#rows, 1) + 1) + 10
@@ -710,6 +719,23 @@ do
                 cells[5].Text = (isActive and details)
                     and Model.groupText(details, slideIndex1Based) or ""
             end
+        end
+
+        -- Row highlight: only touch colors when the active row moves.
+        if ui.highlightedRow ~= activeRow then
+            local old = ui.highlightedRow
+            if old and ui.rowCells[old] then
+                local oldRow = rows[old]
+                setRowBackColor(ui.rowCells[old],
+                    (oldRow and oldRow.headerColor)
+                        and themeColor(oldRow.headerColor)
+                        or themeColor(CLEAR_BLACK, 0))
+            end
+            if activeRow and ui.rowCells[activeRow] then
+                setRowBackColor(ui.rowCells[activeRow],
+                    themeColor(HIGHLIGHT_GREY, 0x59))
+            end
+            ui.highlightedRow = activeRow
         end
     end
 end

@@ -28,6 +28,8 @@ Additional requirements (added 2026-08-02 after initial acceptance testing):
    MA3 UI support).
 4. A new column "Groups" shall show, for the active presentation, the group of
    the current slide concatenated with the group of the next slide.
+5. In addition to the ">" indicator, the active row shall be highlighted with a
+   lighter grey background.
 
 The deliverables are:
 - working plugin code which can be deployed on a grandma3. The code should gracefully handle communication errors.
