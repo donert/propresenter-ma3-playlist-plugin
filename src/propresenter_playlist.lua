@@ -557,10 +557,13 @@ do
         ui.window.W = 580
         -- Pin to the display's lower-right corner (the overlay layout keeps
         -- it there as the window height changes) - same mechanism MA3's own
-        -- windows use in their uixml definitions.
+        -- windows use in their uixml definitions. The right margin steps the
+        -- window left so it does not cover the view-button column; tune the
+        -- third value if the view bar width differs on other displays.
         pcall(function()
             ui.window.AlignmentH = "Right"
             ui.window.AlignmentV = "Bottom"
+            ui.window.Margin = "0,0,80,0" -- left,top,right,bottom
         end)
         ui.window.H = 300
         ui.window.MinSize = "400,160"
