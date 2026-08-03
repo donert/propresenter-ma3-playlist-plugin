@@ -598,8 +598,11 @@ do
         -- long playlists scroll instead of clipping.
         local scroll = ui.window:Append("ScrollContainer")
         scroll.Anchors = "0,1"
+        -- NOT ContentDriven: the container fills whatever space the window
+        -- gives it (otherwise content dictates the height and vertical
+        -- resizing is locked); only the inner ScrollBox measures content.
         pcall(function()
-            scroll.ContentDriven = "Yes"
+            scroll.ContentDriven = "No"
             scroll.ContentWidth = "No"
         end)
         local scrollBox = scroll:Append("ScrollBox")
