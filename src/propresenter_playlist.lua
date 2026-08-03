@@ -530,6 +530,17 @@ do
         return result or nil
     end
 
+    -- Scrolls so the given data row sits near the top of the viewport, with
+    -- one row of context above it (same ScrollDo API MA3's own UI code uses).
+    local function scrollRowNearTop(ui, dataRow)
+        pcall(function()
+            local offset = math.max(0, (dataRow - 1) * ROW_HEIGHT)
+            ui.scrollBox:ScrollDo(Enums.ScrollType.Vertical,
+                Enums.ScrollParamEntity.Area,
+                Enums.ScrollParamValueType.Absolute, offset, false)
+        end)
+    end
+
     local function setRowBackColor(cells, colorHandle)
         if not colorHandle then
             return
@@ -605,12 +616,12 @@ do
             scroll.ContentDriven = "No"
             scroll.ContentWidth = "No"
         end)
-        local scrollBox = scroll:Append("ScrollBox")
+        ui.scrollBox = scroll:Append("ScrollBox")
         pcall(function()
-            scrollBox.ContentDriven = "Yes"
-            scrollBox.ContentWidth = "No"
+            ui.scrollBox.ContentDriven = "Yes"
+            ui.scrollBox.ContentWidth = "No"
         end)
-        ui.grid = scrollBox:Append("UILayoutGrid")
+        ui.grid = ui.scrollBox:Append("UILayoutGrid")
 
         -- Status row: message on the left, a real (clickable) Button on the
         -- right. TitleButton is only a title-bar label and ignores Clicked.
@@ -787,6 +798,7 @@ do
             if activeRow and ui.rowCells[activeRow] then
                 setRowBackColor(ui.rowCells[activeRow],
                     themeColor(HIGHLIGHT_GREY, HIGHLIGHT_ALPHA))
+                scrollRowNearTop(ui, activeRow)
             end
             ui.highlightedRow = activeRow
         end
