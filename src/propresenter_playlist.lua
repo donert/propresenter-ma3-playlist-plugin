@@ -594,8 +594,20 @@ do
         closeButton.Anchors = "1,0"
         closeButton.Texture = "corner2"
 
-        ui.grid = ui.window:Append("UILayoutGrid")
-        ui.grid.Anchors = "0,1"
+        -- Table lives in a scroll container (MA3's own dialog pattern) so
+        -- long playlists scroll instead of clipping.
+        local scroll = ui.window:Append("ScrollContainer")
+        scroll.Anchors = "0,1"
+        pcall(function()
+            scroll.ContentDriven = "Yes"
+            scroll.ContentWidth = "No"
+        end)
+        local scrollBox = scroll:Append("ScrollBox")
+        pcall(function()
+            scrollBox.ContentDriven = "Yes"
+            scrollBox.ContentWidth = "No"
+        end)
+        ui.grid = scrollBox:Append("UILayoutGrid")
 
         -- Status row: message on the left, a real (clickable) Button on the
         -- right. TitleButton is only a title-bar label and ignores Clicked.
@@ -617,6 +629,17 @@ do
         ui.settingsButton.Anchors = "1,0"
         ui.settingsButton.Text = "Setup"
         ui.settingsButton.Textshadow = "No"
+
+        -- Drag-resize handle, as used by MA3's own resizable dialogs
+        pcall(function()
+            local resizer = ui.window:Append("ResizeCorner")
+            resizer.Anchors = "0,2"
+            resizer.AlignmentH = "Right"
+            resizer.AlignmentV = "Bottom"
+        end)
+        pcall(function()
+            ui.window.MaxSize = string.format("%s,%s", display.W, display.H)
+        end)
 
         return ui
     end
@@ -672,6 +695,14 @@ do
                     ui.grid[2][col].SizePolicy = "Fixed"
                     ui.grid[2][col].Size = size
                 end
+            end
+        end)
+        -- Fixed row heights give the grid an intrinsic content height, which
+        -- is what makes the surrounding scroll container able to scroll it.
+        pcall(function()
+            for i = 1, math.max(#rows, 1) + 1 do
+                ui.grid[1][i].SizePolicy = "Fixed"
+                ui.grid[1][i].Size = tostring(ROW_HEIGHT)
             end
         end)
 
