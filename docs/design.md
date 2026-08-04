@@ -93,7 +93,11 @@ the same `Ui` table that `App` closes over).
 Each request: non-blocking connect (repeatedly calling `connect()` until
 "already connected", the standard LuaSocket pattern, with `select()` as a
 fast-path check), incremental `send`, then read-until-close (the request
-always sends `Connection: close`). Every wait state yields for 20 ms; an
+always sends `Connection: close`). The in-progress error string is
+platform-dependent — macOS returns "Operation already in progress" while
+Windows/Winsock returns "Invalid argument" (WSAEINVAL) — so the loop treats
+any error except an explicit refusal as "still connecting" and lets the
+deadline decide (found the hard way on the Wing XT). Every wait state yields for 20 ms; an
 overall deadline (default 2 s) bounds the whole request. `parseResponse`
 handles Content-Length, chunked transfer encoding, and close-delimited
 bodies.

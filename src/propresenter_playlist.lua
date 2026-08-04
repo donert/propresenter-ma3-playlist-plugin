@@ -250,15 +250,18 @@ do
             return nil, msg
         end
 
-        -- Standard LuaSocket non-blocking connect: keep calling connect()
-        -- until it reports established; select() alone can miss transitions.
+        -- Non-blocking connect, portable across platforms: in-progress error
+        -- strings differ (macOS "Operation already in progress", Windows
+        -- "Invalid argument" from WSAEINVAL), so only an explicit refusal
+        -- fails fast; anything else waits on select() bounded by the
+        -- deadline, with connect() re-called to detect establishment.
         while true do
             local ok, cerr = tcp:connect(host, port)
             if ok or cerr == "already connected" then
                 break
             end
-            if cerr ~= "timeout" and cerr ~= "Operation already in progress" then
-                return fail("connect failed: " .. tostring(cerr))
+            if cerr and cerr:lower():find("refused") then
+                return fail("connection refused")
             end
             local _, writable = socketLib.select(nil, { tcp }, 0)
             if writable and #writable > 0 then
