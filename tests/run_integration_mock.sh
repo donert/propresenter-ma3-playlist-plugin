@@ -44,6 +44,12 @@ run_scenario() {
     assert_contains "Header 1"
     assert_contains "MA3 Plugin Test - 0 slides"
     assert_contains "very long name"
+    # Live sync (TC-I01): the phantom sequence is materialized once the
+    # slide counts are in, and the live slide (index 0 -> cue 3.01) is
+    # highlighted by a driven Goto.
+    assert_contains "SYNC: Delete Sequence 9001 /NoConfirm"
+    assert_contains "SYNC: Store Sequence 9001 Cue 3.01 /NoConfirm"
+    assert_contains "SYNC: Goto Sequence 9001 Cue 3.01 /NoConfirm"
 
     if [ $rc -ne 0 ] || [ $fail -ne 0 ]; then
         echo "SCENARIO $scenario: FAIL (rc=$rc)"

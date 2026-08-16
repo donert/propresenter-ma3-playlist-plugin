@@ -54,3 +54,64 @@ that window appearing is itself the pass condition for check 8.
 
 Report back the full PASS/FAIL list (a photo/screenshot of the MessageBox is
 fine). Any FAIL changes the plugin design, so the exact error text matters.
+
+---
+
+# Live Sync Probe
+
+A second throwaway plugin (`live_sync_probe.xml` + `live_sync_probe.lua`)
+that resolves the open questions **PQ-01..PQ-06 and PQ-08** of
+`live-sync-spec.md` before the live-sync enhancement is built. (PQ-07, the
+ProPresenter API questions, is covered off-console by `pp_api_probe.lua` —
+see below.)
+
+Everything it creates lives in scratch pool slots **8999** (sequence, macro,
+appearance, view) and **page 100 exec 101**, and is removed by its `cleanup`
+action. Install it the same way as the sandbox probe (see above).
+
+## Session drill
+
+Run with an **empty programmer** (Clear twice), then from the command line:
+
+| Step | Command / action | Answers |
+|------|------------------|---------|
+| 1 | `Plugin "LiveSyncProbe" "setup"` | empty-cue creation, cue Note/CMD set, 3-decimal cue numbers, executor assignment |
+| 2 | By hand: Sequence Sheet on seq 8999, Show Notes on, store View 8999, recall it | **PQ-06** (sheet + settings survive the view) |
+| 3 | `Plugin "LiveSyncProbe" "drive"` | **PQ-02** (green frame + autoscroll from a plugin-driven Goto), **PQ-03** (no output change) |
+| 4 | Single-tap the cue **1.02** row in the sheet | **PQ-01** — if `TAPPED` prints, a tap fires the cue CMD |
+| 5 | Press Off on page 100 exec 101, run `drive` again | **PQ-08** — does the highlight recover after an operator Off? |
+| 6 | `Plugin "LiveSyncProbe" "echo,3.01"` | **PQ-05** — how the argument string arrives |
+| 7 | `Plugin "LiveSyncProbe" "macro"` | **PQ-04** — runtime macro relabel + appearance |
+| 8 | `Plugin "LiveSyncProbe" "report"` | MessageBox with every recorded PASS/FAIL |
+| 9 | `Plugin "LiveSyncProbe" "cleanup"` | removes all scratch objects |
+
+Watch the stage output during step 3: **nothing may change** — that
+observation is the PASS condition for PQ-03.
+
+Report the `report` summary plus your visual observations (green frame?
+autoscroll? tap fired? output silent? highlight recovered after Off?).
+Results are recorded in `docs/design.md` and gate FR-22/FR-23 and the
+highlight driver design.
+
+---
+
+# ProPresenter API Probe (desktop, PQ-07)
+
+`pp_api_probe.lua` runs on a desktop Mac/PC (not on the console) against a
+real ProPresenter, using the same Lua + LuaSocket toolchain as the test
+suite. From the repo root:
+
+```
+lua probe/pp_api_probe.lua <propresenter-lan-ip> [port]            # read-only
+lua probe/pp_api_probe.lua <propresenter-lan-ip> [port] --trigger  # + trigger tests
+```
+
+(The script finds LuaSocket in the luarocks tree by itself; if it reports
+"LuaSocket not found", run `luarocks install luasocket` once.)
+
+Read-only mode polls the status endpoints, watches `slide_index` while you
+advance slides by hand (verify the index is arrangement-expanded), and holds
+a chunked streaming request open to measure push-update latency (NFR-02).
+`--trigger` additionally exercises the candidate trigger endpoints — **it
+will change what ProPresenter displays**, so only use it against a test
+playlist, never during a service.

@@ -103,6 +103,31 @@ OS network stack and different ProPresenter instance — connect behavior,
 error strings, and timing are the credible differences; pure logic is already
 covered.
 
+## Live-sync enhancement coverage (in development)
+
+The live-sync feature (live-sync-spec.md) extends the same levels:
+
+**Level 1 additions** (`lua tests/unit_tests.lua`, now 144 cases): `Cues`
+(TC-U01..U04: numbering, headers, name fallback, arrangement round-trip,
+fingerprint), `Dispatch` (TC-U05/U06: control gate, transport math, header
+skipping, boundaries), `Seq` (command-stream materializer, quote
+sanitizing, no-CMD invariant), `Http` streaming (chunked parser split at
+every byte boundary, stream state machine on a scripted socket), and App
+live-sync (TC-I01/I02/I03/I06 at unit level: rebuild triggers, highlight
+debounce, stale-item guard, control actions with HTTP stubbed).
+
+**Level 2 additions**: the integration harness captures the engine's
+console-command stream and the mock run asserts the phantom sequence is
+materialized (`Store Sequence 9001 Cue 3.01`) and the live slide
+highlighted (`Goto Sequence 9001 Cue 3.01`) in both scenarios.
+
+**Level 4 additions** (on-console, per live-sync-spec.md §9 TC-M01..M08):
+import both plugins, run the peek plugin, then verify — sequence 9001
+builds and tracks; Sequence Sheet + Show Notes in a stored View recalls
+(PQ-06); transport macros drive ProPresenter; mode toggle gates control and
+restyles macro 9006; manual + auto rebuild restore the highlight; no
+lighting output in any state.
+
 ## Regression policy
 
 Any code change: levels 1–2 must pass (they are fast; run both). Changes
