@@ -63,9 +63,14 @@ editor, and paste the contents of `propresenter_playlist.lua` into it.
   IP and port. Settings are stored in user variables (`PPMA3HOST`,
   `PPMA3PORT`) and **saved with the show file**, so dev and production shows
   can point at different ProPresenter machines.
-- **Stop:** close the window with the X.
-- Tip: assign `Plugin "ProPresenterPlaylist"` to a macro/executor to reopen
-  the window from anywhere.
+- **Close the window:** the X just hides the surface — the engine keeps
+  running headlessly (still driving the live-sync sequence and control). See
+  Live sync below. Re-click the plugin to bring the window back.
+- **Stop the engine entirely:** `Plugin "PPControl" "stop"` (or the **PP
+  Stop** macro).
+- Tip: assign `Plugin "ProPresenterPlaylist"` to a macro/executor to start
+  the engine / reopen the window from anywhere — you only need to do this
+  once per session, not every time.
 
 ### Good to know
 
@@ -76,6 +81,47 @@ editor, and paste the contents of `propresenter_playlist.lua` into it.
 - On macOS, never point the plugin (or tests) at `127.0.0.1:1025` — Apple's
   FinderSync service listens there and swallows the connection. Use the
   machine's LAN IP.
+
+## Live sync (in development)
+
+The live-sync enhancement (see `live-sync-spec.md`) adds a view-resident
+status-and-control surface: the engine mirrors the active playlist into a
+native **flat sequence** (one cue per arrangement-expanded slide, header
+marker cues between presentations) and drives the Sequence Sheet's active-cue
+highlight from ProPresenter status — via a push stream when available
+(sub-second), polling otherwise.
+
+**Reserved grandMA3 objects** — configurable constants in the sources; make
+sure these pool slots are free in your show file:
+
+| Object | Pool slot | Where defined |
+|--------|-----------|---------------|
+| Sequence (phantom playlist) | **9001** | `Seq.POOL`, `src/propresenter_playlist.lua` |
+| Macros (control surface) | **9001–9007** | `MACRO_BASE`, `src/propresenter_playlist.lua` |
+| Appearances (cue colors) | **9001–9060** | `Seq.APPEARANCE_BASE/MAX`, `src/propresenter_playlist.lua` |
+| User variables | `PPMA3HOST/PORT/OK/CONTROL` | saved with the show |
+
+**Bring-up on the console:**
+
+1. Import `src/ppcontrol.xml` + `ppcontrol.lua` as plugin **PPControl**
+   (same procedure as the main plugin; both plugins must be present).
+2. Run the main ProPresenter Playlist plugin — with a playlist active, it
+   builds sequence 9001 automatically and keeps the active cue on the live
+   slide.
+3. Add Window → Common → **Sequence Sheet**, point it at sequence 9001,
+   enable **Show Notes** (live slide text), and store the screen as a View.
+4. Run `Plugin "PPControl" "install"` once to create the control macros
+   (9001–9006), then place them on executors or the screen as desired.
+5. Control is **monitor-only by default**. Toggle with macro 9006
+   (`toggle_control`); the macro label and the peek window status line
+   (`[MONITOR]`/`[CONTROL]`) show the current mode. In monitor-only mode all
+   outbound control is suppressed.
+
+The engine is a **headless data driver**: once started it keeps polling and
+driving sequence 9001 and the highlight even with the peek window closed, so
+the Status View works on its own. It stops only when you run
+`Plugin "PPControl" "stop"` (the **PP Stop** macro, 9007), when superseded by
+re-running the plugin, or at session end.
 
 ## Repository layout
 

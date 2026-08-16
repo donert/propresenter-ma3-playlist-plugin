@@ -57,11 +57,25 @@ end
 local state = App.new(socket)
 state.host, state.port = host, port
 
+-- Live-sync command capture: the phantom-sequence materialize + highlight
+-- commands the engine would send to the console (TC-I01), collected across
+-- ticks and printed at the end.
+local syncCmds = {}
+local syncExec = function(c) syncCmds[#syncCmds + 1] = c end
+
 print(string.format("=== Live integration: %s:%d, %d ticks ===", host, port, ticks))
 local allHealthy = true
 for i = 1, ticks do
     local t0 = socket.gettime()
     local healthy, err = runTick(state)
+    if healthy then
+        local okSync, syncErr = pcall(App.syncTick, state, syncExec,
+            state.lastSlideInfo)
+        if not okSync then
+            print("  SYNC ERROR: " .. tostring(syncErr))
+            allHealthy = false
+        end
+    end
     local elapsed = socket.gettime() - t0
     print(string.format("--- tick %d (%.0f ms) healthy=%s %s",
         i, elapsed * 1000, tostring(healthy ~= nil), err or ""))
@@ -74,6 +88,11 @@ for i = 1, ticks do
         print(line)
     end
     socket.sleep(0.5)
+end
+
+print("=== Live-sync command stream (captured, not executed) ===")
+for _, c in ipairs(syncCmds) do
+    print("  SYNC: " .. c)
 end
 
 -- Error-path check: a dead port must fail fast and cleanly, not hang or raise.

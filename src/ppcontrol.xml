@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GMA3 DataVersion="2.2.5.2">
+    <UserPlugin Name="PPControl" Author="Terry Doner" Version="0.1.0">
+        <ComponentLua Name="PPControl" FileName="ppcontrol.lua" />
+    </UserPlugin>
+</GMA3>
